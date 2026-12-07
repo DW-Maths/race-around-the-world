@@ -306,15 +306,16 @@ td.empty{padding:24px!important;color:var(--muted);white-space:normal!important}
   <div class="tlogo">✈️ Race Around the World · live results</div>
   <div id="tsetup" class="card noprint">
     <h2>Start a live class</h2>
-    <p>Type your class, press <b>Start</b>, then share the student link. This tab becomes your live results window: keep it open while students play.</p>
+    <p>Type your class and click <b>Start</b>. This tab becomes your live results window.</p>
     <div class="trow"><input id="tclass" placeholder="Year.Class (e.g. 8.1)" maxlength="12" autocomplete="off" aria-label="Class"><button id="tgo" class="gold">Start</button></div>
-    <p class="small muted">Results stay only in this browser and are removed after 24 hours. Nothing is saved online. Download the CSV if you want to keep them.</p>
-    <p id="texp" class="small hide" style="color:var(--red)"><b>Your last class's results were removed because they were more than 24 hours old.</b></p>
+    <p class="small muted" style="margin-top:10px">Results are kept only while this task is running and are removed when you press <b>Clear</b>, or automatically after 24 hours.<br>Nothing is stored online.</p>
+    <p id="texp" class="small hide" style="color:var(--red)"><b>The last class's results were removed automatically after 24 hours.</b></p>
   </div>
   <div id="tlive" class="hide">
     <div class="card noprint">
       <div class="trow" style="justify-content:space-between"><h2 style="margin:0">Class <span id="tcls"></span></h2><span id="tconn" class="conn wait">● Connecting…</span></div>
-      <p style="margin-top:.6em"><b>Student link</b> (paste it into the task):</p>
+      <h3 style="margin-top:.6em">Share this link with <span id="tcls2"></span></h3>
+      <p class="small">Display this link or paste it into Teams, Connect or OneNote. Keep this tab open during the lesson.</p>
       <div class="trow"><input id="tlinkbox" readonly aria-label="Student link"><button id="tcopy" class="green">Copy</button></div>
       <p id="ttaken" class="small hide" style="color:var(--red)">This live class seems to be open in another tab or browser. Close the other one, or <button id="tnewroom" class="small">make a new link</button> (students would need the new link).</p>
       <p id="tlib" class="small hide" style="color:var(--red)">Loading the live connection… check this computer is online.</p>
@@ -323,7 +324,7 @@ td.empty{padding:24px!important;color:var(--muted);white-space:normal!important}
     <div class="card">
       <div id="tprinthead"></div>
       <div class="trow noprint" style="justify-content:space-between;margin-bottom:10px"><b id="tcount">0 groups joined · 0 finished</b>
-        <div class="trow"><button id="tdl" class="small">⬇ Download CSV</button><button id="tprint" class="small">🖨 Print</button><button id="tclear" class="small">🗑 Clear</button></div></div>
+        <div class="trow"><button id="tdl" class="small">⬇ Download results</button><button id="tprint" class="small">🖨 Print</button><button id="tclear" class="small">🗑 Clear</button></div></div>
       <div id="tconfirm" class="info noprint hide" style="margin-bottom:10px"><b>Clear all results for this class?</b> This can't be undone. Download the CSV first if you want to keep them. <button id="tyes" class="small red">Yes, clear</button> <button id="tno" class="small">Cancel</button></div>
       <p class="small muted noprint">Click any heading to sort. Green 76–100%, orange 50–75%, red below 50%. Overall = points ÷ points possible for the legs finished so far.</p>
       <div class="tscroll"><table id="ttable"></table></div>
@@ -1475,7 +1476,7 @@ function tListen(){clearTimeout(tTimer);try{if(tPeer)tPeer.destroy()}catch(e){}t
   p.on('error',e=>{if(p!==tPeer)return;const ty=e&&e.type;
     if(ty==='unavailable-id'){tTaken++;if(tTaken>=4){tConn('off');$('#ttaken').classList.remove('hide');return}tTimer=setTimeout(tListen,4000);return}
     if(ty==='peer-unavailable')return;tConn('off');tTimer=setTimeout(tListen,Math.min(30000,2000*Math.pow(2,tRetry++)))})}
-function tShowLive(){$('#tprinthead').textContent=TASKNAME+' · Class '+TR.cls+' · '+new Date().toLocaleDateString('en-AU');$('#tsetup').classList.add('hide');$('#tlive').classList.remove('hide');$('#tcls').textContent=TR.cls;$('#tlinkbox').value=tLink();$('#texp').classList.add('hide');tRender();tListen()}
+function tShowLive(){$('#tprinthead').textContent=TASKNAME+' · Class '+TR.cls+' · '+new Date().toLocaleDateString('en-AU');$('#tsetup').classList.add('hide');$('#tlive').classList.remove('hide');$('#tcls').textContent=TR.cls;$('#tcls2').textContent=TR.cls;$('#tlinkbox').value=tLink();$('#texp').classList.add('hide');tRender();tListen()}
 function tStart(){const cls=$('#tclass').value.trim().replace(/[<>"&]/g,'').slice(0,12);if(!cls){$('#tclass').classList.add('pulse');$('#tclass').focus();return}
   TR={room:uid(6),cls,start:Date.now(),rows:{},order:[],claims:{},sort:null};lsSet(T_CUR,TR.room);tSave();tShowLive()}
 function tNewRoom(){const old=TR.room;lsDel(T_ROOM(old));TR.room=uid(6);lsSet(T_CUR,TR.room);tSave();$('#tlinkbox').value=tLink();$('#ttaken').classList.add('hide');tTaken=0;tListen()}
