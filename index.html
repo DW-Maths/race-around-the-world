@@ -231,11 +231,12 @@ input[readonly],select:disabled{background:#e9eef7;color:#5a6b85}
 .cv-emb{width:38%}
 .cv-sub{font-weight:800;font-size:clamp(.5rem,1.6vw,.75rem);letter-spacing:.12em}
 .cover-back{background:#2c5a8f}
-.pp-tool{position:absolute;left:75%;top:24%;width:15%;z-index:6;opacity:0;transform:translate(-50%,0);animation:stampTool 1.9s ease 2.3s forwards;pointer-events:none}
+.pp-tool{position:absolute;left:75%;top:24%;width:40%;z-index:6;opacity:0;transform:translate(-50%,0);transform-origin:50% 100%;animation:stampTool 1.9s ease 2.3s forwards;pointer-events:none}
+.pp-tool svg{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(3px 5px 0 rgba(29,43,83,.25))}
 .tool-knob{width:52%;aspect-ratio:1;border-radius:50%;background:#8b5a2b;margin:0 auto;border:3px solid var(--navy)}
 .tool-handle{width:30%;height:clamp(28px,7vw,46px);background:#c08a4f;margin:-3px auto 0;border:3px solid var(--navy)}
 .tool-base{height:clamp(14px,3vw,20px);background:var(--red);border:3px solid var(--navy);border-radius:5px;margin-top:-3px}
-@keyframes stampTool{0%{opacity:1;transform:translate(-50%,-260%) rotate(-10deg)}22%{opacity:1;transform:translate(-50%,0) rotate(-8deg) scaleY(.88)}30%{opacity:1;transform:translate(-50%,0) rotate(-8deg) scaleY(1)}72%{opacity:1;transform:translate(-50%,0) rotate(-8deg)}100%{opacity:0;transform:translate(-50%,-300%) rotate(6deg)}}
+@keyframes stampTool{0%{opacity:1;transform:translate(-50%,-150%) rotate(-10deg)}22%{opacity:1;transform:translate(-50%,0) rotate(-8deg) scaleY(.88)}30%{opacity:1;transform:translate(-50%,0) rotate(-8deg) scaleY(1)}72%{opacity:1;transform:translate(-50%,0) rotate(-8deg)}100%{opacity:0;transform:translate(-50%,-170%) rotate(6deg)}}
 .skip .pp-cover,.skip .pp-turn,.skip .pp-tool,.skip .ink-ring,.skip .ink-code{animation:none!important}
 .avb2{display:grid;grid-template-columns:290px 1fr;gap:18px;align-items:start}
 @media (max-width:760px){.avb2{grid-template-columns:1fr}}
@@ -252,6 +253,9 @@ input[readonly],select:disabled{background:#e9eef7;color:#5a6b85}
 @keyframes bookCentre{0%,57%{transform:translateX(-25%)}100%{transform:translateX(0)}}
 .pp-left{display:none}
 @keyframes leftShow{0%,58%{opacity:0}66%,100%{opacity:1}}
+.cta-wrap{margin-top:16px}
+.cta-pulse{display:inline-block;max-width:92%;font-size:1.18em;line-height:1.35;padding:.55em .9em;border-radius:14px;background:#fff4cc;border:3px solid var(--navy);box-shadow:0 0 0 0 rgba(255,201,60,.7);animation:ctaPulse 1.5s ease-in-out infinite}
+@keyframes ctaPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,201,60,.7)}50%{transform:scale(1.05);box-shadow:0 0 0 12px rgba(255,201,60,0)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ===== live version ===== */
@@ -719,8 +723,8 @@ function drawPlane(ctx,faces,flip,time){
   // tail fin
   let g=ctx.createLinearGradient(0,-30,0,0);g.addColorStop(0,'#ff6b6b');g.addColorStop(1,'#e63946');
   ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(-28,-7);ctx.lineTo(-40,-30);ctx.lineTo(-32,-31);ctx.quadraticCurveTo(-24,-20,-14,-7);ctx.closePath();ctx.fill();ctx.stroke();
-  ctx.fillStyle='#ffd23f';ctx.beginPath();ctx.arc(-31,-20,4.2,0,7);ctx.fill();
-  ctx.strokeStyle='#ffd23f';ctx.lineWidth=1.4;for(let j=0;j<8;j++){const a=j*Math.PI/4;ctx.beginPath();ctx.moveTo(-31+Math.cos(a)*5.5,-20+Math.sin(a)*5.5);ctx.lineTo(-31+Math.cos(a)*7.5,-20+Math.sin(a)*7.5);ctx.stroke()}
+  ctx.fillStyle='#ffd23f';ctx.beginPath();ctx.arc(-29.2,-18.6,2.3,0,7);ctx.fill();
+  ctx.strokeStyle='#ffd23f';ctx.lineWidth=.9;for(let j=0;j<8;j++){const a=j*Math.PI/4;ctx.beginPath();ctx.moveTo(-29.2+Math.cos(a)*3.1,-18.6+Math.sin(a)*3.1);ctx.lineTo(-29.2+Math.cos(a)*4.1,-18.6+Math.sin(a)*4.1);ctx.stroke()}
   // fuselage
   g=ctx.createLinearGradient(0,-9,0,9);g.addColorStop(0,'#ffffff');g.addColorStop(.55,'#eef2f8');g.addColorStop(1,'#c3cddc');
   ctx.fillStyle=g;ctx.strokeStyle='#1d2b53';ctx.lineWidth=1.8;
@@ -951,7 +955,8 @@ const OBK='ratw-out-'+ROOM,STK='ratw-state-'+ROOM;
 let peer=null,conn=null,connOK=false,retry=0,everSent=false,retryTimer=null,lastHeard=0,connStart=0;
 const pendingClaims={};
 function outbox(){const o=lsGet(OBK);return o&&typeof o==='object'?o:{}}
-function pruneOutbox(){const o=outbox();let ch=false;for(const k in o)if(!o[k]||!o[k].t||Date.now()-o[k].t>DAY){delete o[k];ch=true}if(ch)lsSet(OBK,o);
+function pruneCrew(){try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.indexOf('ratw-crew-')===0){const v=lsGet(k);if(!v||!v.t||Date.now()-v.t>CREWDAYS)localStorage.removeItem(k)}}}catch(e){}}
+function pruneOutbox(){pruneCrew();const o=outbox();let ch=false;for(const k in o)if(!o[k]||!o[k].t||Date.now()-o[k].t>DAY){delete o[k];ch=true}if(ch)lsSet(OBK,o);
   try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&(k.indexOf('ratw-state-')===0||k.indexOf('ratw-out-')===0)){const v=lsGet(k);if(k.indexOf('ratw-state-')===0&&(!v||!v.t||Date.now()-v.t>DAY))localStorage.removeItem(k)}}}catch(e){}}
 function queue(row){const o=outbox();o[row.key]={row,t:Date.now()};lsSet(OBK,o);everSent=true;updSend();flush()}
 function flush(){if(!conn||!connOK)return;const o=outbox();for(const k in o){try{conn.send({type:'upd',row:o[k].row,t:o[k].t})}catch(e){}}}
@@ -990,7 +995,9 @@ function rowData(){const s=summary(),pts=totalPts(),possible=S.legPts.reduce((a,
   return {key:S.code,code:S.code,dev:DEV,names:S.names.join(', '),cls:S.cls,legs:s.legs,pts,overall:possible?pts/possible:null,
     progress:S.endedToday?'Stopped for today ('+legsDone()+' of 10 legs done)':s.progress,status:done?'finished':S.endedToday?'today':'progress',
     word:done?wordOf():null,final:done?s.finalAnswer:null,prog:progressNo(S),joined:S.joined||Date.now()}}
-function save(){if(!IS_STUDENT||!S||!S.code)return;lsSet(STK,{S,t:Date.now()});queue(rowData())}
+const CREWDAYS=30*DAY, CREWK=code=>'ratw-crew-'+String(code).toUpperCase();
+function saveCrew(){if(S&&S.code&&S.names&&S.names.length&&S.avatars&&S.avatars.length===S.names.length)lsSet(CREWK(S.code),{names:S.names,avatars:S.avatars,t:Date.now()})}
+function save(){if(!IS_STUDENT||!S||!S.code)return;lsSet(STK,{S,t:Date.now()});saveCrew();queue(rowData())}
 function setSave(){updSend()}
 
 
@@ -1031,7 +1038,7 @@ function renderStart(){
       <label class="small" for="code"><b>Game code</b> (second page of your passport)</label>
       <div class="row"><input id="code" placeholder="e.g. KOALA-27" style="text-transform:uppercase;width:11em" autocomplete="off" maxlength="16"></div>
       ${LINKCLS?'':classField('scls')}
-      <label class="small" for="stamp" style="display:block;margin-top:10px"><b>Latest stamp code</b> (the last leg you finished)</label>
+      <label class="small" for="stamp" style="display:block;margin-top:10px"><b>Latest stamp code</b> (the last stamp in your passport)</label>
       <div class="row"><input id="stamp" placeholder="e.g. 7KQ4-M2XD-9ABH-3TWZ" style="text-transform:uppercase;width:16em;max-width:100%" autocomplete="off" maxlength="24"></div>
       <p></p><button id="useStamp" class="big">📂 Continue our trip</button>
       <div id="stampMsg" class="small"></div>
@@ -1061,7 +1068,8 @@ function renderStart(){
     const g=await claim(c,names,cl,true,d.wordIdx);
     if(g&&g.taken){$('#useStamp').disabled=false;$('#stampMsg').innerHTML=`<span style="color:var(--red)">Another group in this class is already using <b>${esc(c)}</b>. Check the game code on your passport, or ask your teacher.</span>`;return}
     const legPts=Array(LEGS).fill(null);d.legPts.forEach((p,i)=>legPts[i]=p);
-    S={v:3,code:c,names,cls:cl,wordIdx:d.wordIdx,choices:d.choices,leg:d.leg,step:d.leg===9?'f0':'choose',tries:0,cur:0,legPts,carried:0,log:{},fromStamp:true,tours:{game:1,flight:1},joined:Date.now()};
+    const crew=lsGet(CREWK(c));const keep=crew&&crew.t&&Date.now()-crew.t<CREWDAYS&&Array.isArray(crew.names)&&crew.names.length&&Array.isArray(crew.avatars)&&crew.avatars.length===crew.names.length;
+    S={v:3,code:c,names:keep?crew.names:names,avatars:keep?crew.avatars:undefined,avTouched:keep?crew.avatars.map(()=>true):undefined,cls:cl,wordIdx:d.wordIdx,choices:d.choices,leg:d.leg,step:d.leg===9?'f0':'choose',tries:0,cur:0,legPts,carried:0,log:{},fromStamp:true,tours:{game:1,flight:1},joined:Date.now()};
     save();render();
   };
   [$('#code'),$('#stamp'),$('#scls')].filter(Boolean).forEach(e=>e.addEventListener('input',()=>e.classList.remove('pulse')));
@@ -1070,12 +1078,12 @@ function renderStart(){
 }
 function startTour(){
   runTour([
-    ['#tLogo','Welcome to <b>Race Around the World</b>! Your group flies around the world from Perth and back, working out flight times on the way.'],
+    ['#tLogo','Welcome to <b>Race Around the World</b>! You or your group flies around the world from Perth and back, working out flight times on the way.'],
     ['#tMethod','This is the method you\'ll use for every flight. Find the <b>time difference</b>, change the departure time to your destination\'s time, then add the flight time.'],
     ['#tNames','Type the first names of everyone in your group. You can have <b>1, 2, 3 or 4</b> players.'],
     ['#tClass',LINKCLS?'Your class comes from your teacher\'s link.':'Type your class, e.g. 8.1.'],
     ['#tCode','Make your own <b>game code</b>: pick an animal and a number. <b>Write it on the second page of your paper passport, with everyone\'s names!</b>'],
-    ['#go','Press <b>Start our trip</b> when everything is filled in. Next you\'ll make an avatar for each player.'],
+    ['#go','Press <b>Start our trip</b> when everything is filled in. Next you\'ll have 4 minutes to make an avatar for each player.'],
     ['#tCont','Next lesson, open your teacher\'s new link and type your <b>game code</b> and <b>latest stamp code</b> here. It works on any computer.']
   ]);
 }
@@ -1099,7 +1107,7 @@ function renderEnded(){const n=legsDone(),st=n>=1?makeStamp(n):'';const last=n>=
   <p><b>${n}</b> of 10 legs done · <b>⭐ ${totalPts()} points</b></p>
   ${n>=1?`<p>Next lesson, open your teacher's new link, choose <b>Continue our trip</b>, and type your game code <b>${esc(S.code)}</b> and this stamp code:</p>
   <div class="endstamp" id="endStamp">${st}</div>
-  <p class="small">It's the stamp code you wrote on your passport page for <b>${esc(last)}</b>.${mid?` You'll start Leg ${n+1} again from the beginning.`:''}</p>`
+  <p class="small"><b>This is the same code as your last stamp</b>, on your passport page for <b>${esc(last)}</b>. You've already written it, so there's nothing new to write.${mid?` You'll start Leg ${n+1} again from the beginning.`:''}</p>`
   :`<p>You haven't finished Leg 1 yet, so next lesson start a <b>new group</b> on the start page.</p>`}</div>`;
   updSend();
 }
@@ -1250,7 +1258,7 @@ function viewStamp(k){
       <div class="ink"><div class="ink-ring"><span class="ink-top">✈ ${C.n.toUpperCase()} ✈</span><span class="ink-mid" id="stampCode">${makeStamp(k+1).replace(/-(?=[0-9A-Z]{4}-[0-9A-Z]{4}$)/,'<br>')}</span><span class="ink-bot">ARRIVED ${dayLabel(arr.day).toUpperCase()}</span></div></div></div></div>
     <div class="pp-page pp-prev"><div class="pp-in"><div class="pp-dest">Destination: <span class="hand">${prev}</span></div><div class="old-ink">✓</div></div></div>
     <div class="pp-cover"><div class="pp-face pp-front cover-front"><div class="cv-title">PASSPORT</div><div class="cv-emb">${emblemSVG(true)}</div><div class="cv-sub">RACE AROUND THE WORLD</div></div><div class="pp-face pp-back cover-back"></div></div>
-    <div class="pp-tool"><div class="tool-knob"></div><div class="tool-handle"></div><div class="tool-base"></div></div>
+    <div class="pp-tool" id="ppTool"><svg viewBox="0 0 200 290" aria-hidden="true"><path d="M128 62 L172 96 L250 -6 L206 -40 Z" fill="#1d3557" stroke="#0f1f36" stroke-width="5" stroke-linejoin="round"/><path d="M140 60 L180 90 M147 51 L187 81" stroke="#ffc93c" stroke-width="5"/><path d="M118 70 L128 58 L176 94 L166 106 Z" fill="#fff" stroke="#1d2b53" stroke-width="5" stroke-linejoin="round"/><circle cx="100" cy="52" r="27" fill="#8b5a2b" stroke="#1d2b53" stroke-width="6"/><rect x="82" y="72" width="36" height="140" rx="6" fill="#c08a4f" stroke="#1d2b53" stroke-width="6"/><path d="M118 84 Q150 86 154 104 L150 170 Q146 182 128 182 L112 182 Z" fill="#fff" stroke="#1d2b53" stroke-width="5" stroke-linejoin="round"/><g fill="#fff" stroke="#1d2b53" stroke-width="5"><rect x="68" y="92" width="58" height="22" rx="11"/><rect x="64" y="114" width="62" height="22" rx="11"/><rect x="64" y="136" width="62" height="22" rx="11"/><rect x="68" y="158" width="56" height="20" rx="10"/></g><path d="M120 100 Q110 84 92 84 Q80 86 84 94" fill="#fff" stroke="#1d2b53" stroke-width="5" stroke-linecap="round"/><path d="M140 120 L140 160" stroke="#c9d3e3" stroke-width="3"/><rect x="44" y="204" width="112" height="22" rx="6" fill="#8b5a2b" stroke="#1d2b53" stroke-width="6"/><rect x="4" y="226" width="192" height="44" rx="10" fill="#c96a2b" stroke="#1d2b53" stroke-width="6"/><rect x="8" y="262" width="184" height="22" rx="6" fill="#e63946" stroke="#1d2b53" stroke-width="6"/></svg></div>
   </div></div>
   ${partyHTML('cheer','grin')}
   <p>Leg ${k+1} complete: <b>+${S.legPts[k]} points</b>. You found a new letter: <span class="tile got new" style="display:inline-grid;vertical-align:middle">${newL}</span></p>
@@ -1277,7 +1285,7 @@ function viewDone(){
   <tr><td>Final arrival in Perth</td><td><b>${td(L.perth)}</b> (Perth time)</td></tr>
   <tr><td>Points</td><td><b>⭐ ${totalPts()} points</b></td></tr></table>
   <p class="small">${route}</p>
-  <p><b>Write the secret word on the back of your paper passport, then take it to passport control (your teacher) to cross the border and return home.</b></p></div>`;
+  <p class="cta-wrap"><b class="cta-pulse">Write the secret word on the back of your paper passport, then take it to passport control (your teacher) to cross the border and return home.</b></p></div>`;
 }
 
 // ===================== INTERACTION =====================
@@ -1292,7 +1300,12 @@ function bind(){
   const nx=$('#next');if(nx)nx.onclick=()=>{S.leg++;S.step=S.leg===9?'f0':'choose';S.tries=0;S.cur=0;S.fb=null;save();render();window.scrollTo(0,0);if(S.leg===9)playFlight(legOf(9))};
   const wc=$('#wcheck');if(wc)wc.onclick=checkWord;
   const eb=$('#endbtn');if(eb)eb.onclick=askEnd;
+  placeTool();
 }
+function placeTool(){const t=$('#ppTool'),bk=$('#ppbook'),r=document.querySelector('.ink-ring');if(!t||!bk||!r)return;
+  let x=0,y=0,e=r;while(e&&e!==bk){x+=e.offsetLeft;y+=e.offsetTop;e=e.offsetParent}if(e!==bk)return;
+  const w=r.offsetWidth, h=w*290/200;t.style.width=w+'px';t.style.left=(x+w/2)+'px';t.style.top=(y+r.offsetHeight/2-h*0.88)+'px'}
+window.addEventListener('resize',()=>{try{placeTool()}catch(e){}});
 function parseTime(v){const s=String(v);if(!/^\d{4}$/.test(s))return null;const h=+s.slice(0,2),m=+s.slice(2);if(h>23||m>59)return null;return h*60+m}
 function missing(els){const m=els.filter(e=>e&&!String(e.value).trim());m.forEach(e=>e.classList.add('pulse'));return m.length>0}
 
