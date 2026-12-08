@@ -366,12 +366,12 @@ const CITIES = {
   ppt:{n:'Papeete',c:'Tahiti, French Polynesia',cont:'Oceania',lat:-17.55,lon:-149.61,std:-10,jun:-10,dst:'French Polynesia does not use daylight saving.'},
   dps:{n:'Bali',c:'Indonesia',cont:'Asia',lat:-8.75,lon:115.17,std:8,jun:8,dst:'Indonesia does not use daylight saving.'}
 };
-const FACTS={per:'Perth is one of the most isolated big cities in the world.',sin:'Singapore is a city, an island and a country all in one.',jnb:'Johannesburg grew from a gold rush in 1886.',tyo:'Tokyo is the biggest city area in the world.',
+const FACTS={per:'Perth is one of the most isolated big cities in the world.',sin:'Singapore is a city, an island and a country all in one.',jnb:'Johannesburg grew from a gold rush in 1886.',tyo:'Tokyo is one of the biggest city areas in the world.',
   dxb:'Dubai has the world\'s tallest building, the Burj Khalifa.',nbo:'Nairobi has a national park with lions right next to the city.',doh:'Doha is the capital of Qatar, on the Persian Gulf.',
   ath:'The Parthenon in Athens was built about 2,400 years ago.',cai:'The Pyramids of Giza are on the edge of Cairo.',ist:'Istanbul sits on two continents: Europe and Asia.',
   lon:'Big Ben is the name of the great bell in London\'s clock tower.',cmn:'Casablanca\'s Hassan II Mosque has a giant minaret beside the ocean.',par:'The Eiffel Tower was built in 1889.',
   nyc:'The Statue of Liberty was a gift from France in 1886.',rio:'Christ the Redeemer stands on a mountain high above Rio.',yyz:'Toronto\'s CN Tower is 553 m tall.',
-  mex:'Mexico City was built on the ancient Aztec city of Tenochtitlan.',lim:'Lima is the gateway to Machu Picchu in the Andes.',bog:'Bogotá is about 2,600 m above sea level.',
+  mex:'Mexico City was built on the ancient Aztec city of Tenochtitlan.',lim:'From Lima, travellers fly to Cusco to visit Machu Picchu in the Andes.',bog:'Bogotá is about 2,600 m above sea level.',
   lax:'Los Angeles is famous for making movies.',scl:'Santiago sits in a valley under the snowy Andes.',yvr:'Vancouver has mountains, forest and ocean close together.',
   akl:'Auckland\'s Sky Tower is 328 m tall.',hnl:'Honolulu is on the island of Oahu in Hawaii.',ppt:'Papeete is the capital of French Polynesia.',
   syd:'The Sydney Opera House opened in 1973.',hkg:'Hong Kong has one of the tallest skylines in the world.',dps:'Bali is famous for its rice terraces and temples.'};
@@ -416,7 +416,7 @@ function trip(){const out=[];let prev=null;for(let k=0;k<LEGS;k++){const L=build
 function legOf(k){return trip()[k]}
 function challenge(L){
   if(L.k===9)return null;
-  const r=rng('ch'+L.k+L.to), type=pick(r,0,3), c=CITIES[L.to], arr=split(L.arrLocal);
+  const r=rng('ch'+L.k+L.to), c=CITIES[L.to], type=c.jun===8?(pick(r,0,3),2):pick(r,0,3), arr=split(L.arrLocal);
   const name=c.n, off=c.jun;
   if(type===0){ // call home
     const pDay=split(L.perth).day+1, pMin=pick(r,420,1260,15);const pAbs=pDay*1440+pMin;const local=pAbs-480+off*60;
@@ -441,9 +441,9 @@ function challenge(L){
   }
   const diff=off-8;
   return {type,kind:'diff',ans:{n:Math.abs(diff),dir:diff>0?'ahead':diff<0?'behind':'same'},
-    q:`You want to text your friends back home in Perth. In June, how many hours is <b>${name}</b> (${fmtOff(off)}) ahead of or behind Perth (UTC+8)?`,
-    hint1:`Find the difference between the offsets: ${off} − 8. A positive answer means ahead of Perth, negative means behind.`,
-    work:`${off} − 8 = ${diff}, so ${name} is <b>${diff===0?'the same time as Perth':Math.abs(diff)+' h '+(diff>0?'ahead of':'behind')+' Perth'}</b>.`};
+    q:`You want to text your friends back home in Perth. In June, how many hours is <b>${name}</b> (${sgn(off)}) ahead of or behind Perth (+8)?`,
+    hint1:`Find the difference between the offsets: ${mn(off)} − 8. A positive answer means ahead of Perth, negative means behind.`,
+    work:`${mn(off)} − 8 = ${mn(diff)}, so ${name} is <b>${diff===0?'the same time as Perth':Math.abs(diff)+' h '+(diff>0?'ahead of':'behind')+' Perth'}</b>.`};
 }
 
 // ===================== AVATARS (detailed cartoon) =====================
@@ -1173,7 +1173,7 @@ function viewChoose(k){
   const from=fromCity(k), opts=STAGES[k+1];
   return `<div class="card"><h2>Leg ${k+1}: where to next?</h2>
   <p>You are in <b>${CITIES[from].n}</b>. Choose your next destination. Once you book, you can't change it!</p>
-  <div class="choices three" id="tChoices">${opts.map((c,i)=>{const C=CITIES[c];const fm=flightMins(k,from,c);return `<button class="choice" data-i="${i}"><div class="pc">${postcardSVG(c)}</div><div class="cbody"><div class="big">${C.n}</div><div>${C.c} · ${C.cont}</div><div class="small muted">✈ Direct flight about ${dur(fm)}</div><div class="small fact">${C.fact||''}</div></div></button>`}).join('')}</div>
+  <div class="choices three" id="tChoices">${opts.map((c,i)=>{const C=CITIES[c];const fm=flightMins(k,from,c);return `<button class="choice" data-i="${i}"><div class="pc">${postcardSVG(c)}</div><div class="cbody"><div class="big">${C.n}</div><div>${C.c} · ${C.cont}</div><div class="small muted">✈ Flight time about ${dur(fm)}</div><div class="small fact">${C.fact||''}</div></div></button>`}).join('')}</div>
   <button id="book" class="gold big" disabled>✈ Book this flight</button></div>`;
 }
 // ---- daylight saving ----
@@ -1208,7 +1208,7 @@ const FSTEPS=[
   {id:'f0',t:L=>`Step 1: How many hours is ${CITIES[L.to].n} ahead of or behind ${CITIES[L.from].n}?`,show:L=>CITIES[L.to].n+' is '+dirTxt(L.diffH,CITIES[L.from].n)},
   {id:'f1',t:L=>`Step 2: What time is it in ${CITIES[L.to].n} when you take off?`,val:L=>L.takeoff},
   {id:'f2',t:L=>`Step 3: Add the flight time. What is the local time when you land in ${CITIES[L.to].n}?`,val:L=>L.arrLocal},
-  {id:'f3',t:L=>'Step 4: What is the time in Perth when you land?',val:L=>L.perth}
+  {id:'f3',t:L=>L.k===9?`Step 4: What time is it in ${CITIES[L.from].n} when you land in Perth?`:'Step 4: What is the time in Perth when you land?',val:L=>L.k===9?L.arrLocal+(L.offF-L.offT)*60:L.perth}
 ];
 function diffInputs(id,ref,st4,n){
   const sel=`<select id="${id}-dir" aria-label="Ahead or behind"${st4?' data-focus':''}><option value="">Choose…</option><option value="ahead">ahead of ${ref}</option><option value="behind">behind ${ref}</option><option value="same">same time as ${ref}</option></select>`;
@@ -1326,11 +1326,13 @@ function check(id){
       const a=split(Q.ans), tOk=tm===a.min, dOk=+d.value===a.day;ok=tOk&&dOk;
       if(!ok&&tOk)note='Your time is right. Check the day.';else if(!ok&&dOk)note='Your day is right. Check the time.';}
   }else{
-    if(st4){const dr=$('#'+id+'-dir');if(missing([dr]))return miss();ok=dr.value===Q.ans.dir}
+    if(st4){const dr=$('#'+id+'-dir');if(missing([dr]))return miss();ok=Q.ans.dir==='same'||dr.value===Q.ans.dir}
     else{const n=$('#'+id+'-n'),dr=$('#'+id+'-dir');
-      if(missing([n,dr]))return miss();
-      ok=Number(n.value)===Q.ans.n&&dr.value===Q.ans.dir;
-      if(Q.ans.dir==='same'&&dr.value==='same'&&Number(n.value)!==0)ok=false;}
+      if(missing(dr.value==='same'?[dr]:[n,dr]))return miss();
+      const nv=String(n.value).trim()===''?0:Number(n.value);
+      ok=Q.ans.dir==='same'?nv===0:(nv===Q.ans.n&&dr.value===Q.ans.dir);
+      if(!ok&&Q.ans.dir!=='same'&&dr.value==='same')note='These two places are not on the same time.';
+      else if(!ok&&nv===Q.ans.n&&dr.value!==Q.ans.dir)note='Your number of hours is right. Check ahead or behind.';}
   }
   if(ok){react('grin','cheer');award(id,PTS[Math.min(3,S.tries)],box,fbx,'Correct! ✓');return}
   S.tries++;
@@ -1370,6 +1372,7 @@ function hint1(id,Q){
   if(id==='f0')return `Time difference = arrival offset − departure offset: ${CITIES[L.to].n} (${sgn(L.offT)}) − ${CITIES[L.from].n} (${sgn(L.offF)}). A positive answer means ${CITIES[L.to].n} is ahead, negative means behind, 0 means the same time.`;
   if(id==='f1')return L.diffH===0?`${CITIES[L.to].n} is the same time as ${CITIES[L.from].n}, so the take-off time there is the departure time.`:`${CITIES[L.to].n} is ${dirTxt(L.diffH,CITIES[L.from].n)}, so ${L.diffH>0?'add '+L.diffH+' h to':'take away '+(-L.diffH)+' h from'} the departure time (${td(L.depLocal)}). Past 2400? Take away 24 h and go forward a day. Below 0000? Add 24 h and go back a day.`;
   if(id==='f2')return `Add the flight time (${dur(L.fm)}) to your take-off time in ${CITIES[L.to].n}. Add the hours first, then the minutes. Past 2400? Take away 24 h and go forward a day.`;
+  if(id==='f3'&&L.k===9){const F=CITIES[L.from].n;return L.offF===8?`${F} is the same time as Perth, so the time there is your landing time.`:`Find how many hours ${F} (${sgn(L.offF)}) is ahead of or behind Perth (+8): ${mn(L.offF)} − 8. Then change your landing time by that many hours.`}
   if(id==='f3')return 8-L.offT===0?`${CITIES[L.to].n} is the same time as Perth, so Perth time is your landing time.`:`Find how many hours Perth (+8) is ahead of or behind ${CITIES[L.to].n} (${sgn(L.offT)}): 8 − ${pr(L.offT)}. Then change your landing time by that many hours.`;
 }
 function hint2(id,Q){
@@ -1379,6 +1382,7 @@ function hint2(id,Q){
   if(id==='f0')return `Work out <b>${mn(L.offT)} − ${pr(L.offF)}</b>.`;
   if(id==='f1')return `Work out <b>${td(L.depLocal)} ${L.diffH>=0?'+ '+L.diffH:'− '+(-L.diffH)} h</b>. Does it go past midnight?`;
   if(id==='f2')return `Work out <b>${td(L.takeoff)} + ${dur(L.fm)}</b>. Count how many times you pass midnight.`;
+  if(id==='f3'&&L.k===9){const q=L.offF-8;return `Work out <b>${td(L.arrLocal)} ${q>=0?'+ '+q:'− '+(-q)} h</b>.`}
   if(id==='f3'){const p=8-L.offT;return `Work out <b>${td(L.arrLocal)} ${p>=0?'+ '+p:'− '+(-p)} h</b>.`}
 }
 function work(id){
@@ -1390,6 +1394,7 @@ function work(id){
   if(id==='f0')return `${T} (${sgn(L.offT)}) − ${F} (${sgn(L.offF)}) = ${mn(L.diffH)}, so ${T} is <b>${dirTxt(L.diffH,F)}</b>.`;
   if(id==='f1')return `${td(L.depLocal)} ${F} time ${L.diffH>=0?'+ '+L.diffH:'− '+(-L.diffH)} h = <b>${td(L.takeoff)}</b> ${T} time`;
   if(id==='f2')return `${td(L.takeoff)} + ${dur(L.fm)} = <b>${td(L.arrLocal)}</b> ${T} time`;
+  if(id==='f3'&&L.k===9){const q=L.offF-8;return `${F} (${sgn(L.offF)}) − Perth (+8) = ${mn(q)}, so ${F} is ${dirTxt(q,'Perth')}.<br>${td(L.arrLocal)} ${q>=0?'+ '+q:'− '+(-q)} h = <b>${td(L.arrLocal+q*60)}</b> ${F} time`}
   if(id==='f3')return `Perth (+8) − ${T} (${sgn(L.offT)}) = ${mn(p)}, so Perth is ${dirTxt(p,T)}.<br>${td(L.arrLocal)} ${p>=0?'+ '+p:'− '+(-p)} h = <b>${td(L.perth)}</b> Perth time`;
 }
 function checkWord(){
