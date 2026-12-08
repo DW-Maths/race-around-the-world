@@ -409,7 +409,8 @@ function buildLeg(k,prev){
   const depLocal=depDay*1440+depMin;
   const offF=CITIES[from].jun, offT=CITIES[to].jun, fm=flightMins(k,from,to);
   const utcDep=depLocal-offF*60, utcArr=utcDep+fm, arrLocal=utcArr+offT*60, perth=utcArr+480;
-  return {k,from,to,depDay,depLocal,fm,utcDep,utcArr,arrLocal,perth,offF,offT,stay};
+  const diffH=offT-offF, takeoff=depLocal+diffH*60;
+  return {k,from,to,depDay,depLocal,fm,utcDep,utcArr,arrLocal,perth,offF,offT,stay,diffH,takeoff};
 }
 function trip(){const out=[];let prev=null;for(let k=0;k<LEGS;k++){const L=buildLeg(k,prev);if(!L)break;out.push(L);prev=L}return out}
 function legOf(k){return trip()[k]}
@@ -421,22 +422,22 @@ function challenge(L){
     const pDay=split(L.perth).day+1, pMin=pick(r,420,1260,15);const pAbs=pDay*1440+pMin;const local=pAbs-480+off*60;
     return {type,kind:'td',base:pDay,ans:local,
       q:`Your family wants a video call at <b>${hhmm(pMin)} on ${dayLabel(pDay)}, Perth time</b>. What will the time and day be in ${name}?`,
-      hint1:`Change Perth time to UTC (0) by subtracting 8 h, then add ${name}'s offset (${fmtOff(off)}).`,
-      work:`${hhmm(pMin)} ${dayLabel(pDay)} − 8 h = ${td(pAbs-480)} UTC (0)<br>${td(pAbs-480)} ${off>=0?'+ '+off:'+ (−'+Math.abs(off)+') = − '+Math.abs(off)} h = <b>${td(local)}</b> in ${name}`};
+      hint1:`Find how many hours ${name} (${sgn(off)}) is ahead of or behind Perth (+8): ${mn(off)} − 8. Then change the Perth time by that many hours.`,
+      work:`${name} (${sgn(off)}) − Perth (+8) = ${mn(off-8)}, so ${name} is ${dirTxt(off-8,'Perth')}.<br>${hhmm(pMin)} ${dayLabel(pDay)} ${off-8>=0?'+ '+(off-8):'− '+(8-off)} h = <b>${td(local)}</b> in ${name}`};
   }
   if(type===1){ // live event
     const lDay=arr.day+1, lMin=pick(r,1080,1350,15);const lAbs=lDay*1440+lMin;const utc=lAbs-off*60, p=utc+480;
     return {type,kind:'td',base:lDay,ans:p,
       q:`A live concert in ${name} starts at <b>${hhmm(lMin)} on ${dayLabel(lDay)}, ${name} time</b>. Your friends in Perth want to watch it live. What time and day is that in Perth?`,
-      hint1:`Change ${name} time to UTC (0) by subtracting the offset ${fmtOff(off)}, then add 8 h for Perth.`,
-      work:`${hhmm(lMin)} ${dayLabel(lDay)} − (${fmtOff(off).slice(3)}) h = ${td(utc)} UTC (0)<br>${td(utc)} + 8 h = <b>${td(p)}</b> Perth time`};
+      hint1:`Find how many hours Perth (+8) is ahead of or behind ${name} (${sgn(off)}): 8 − ${pr(off)}. Then change the ${name} time by that many hours.`,
+      work:`Perth (+8) − ${name} (${sgn(off)}) = ${mn(8-off)}, so Perth is ${dirTxt(8-off,name)}.<br>${hhmm(lMin)} ${dayLabel(lDay)} ${8-off>=0?'+ '+(8-off):'− '+(off-8)} h = <b>${td(p)}</b> Perth time`};
   }
   if(type===2){ // tour
     const lDay=arr.day+1, lMin=pick(r,480,840,15), d=pick(r,2,5)*60+pick(r,5,55,5);const end=lDay*1440+lMin+d;const utc=end-off*60,p=utc+480;
     return {type,kind:'td',base:lDay,ans:p,
       q:`Your city tour of ${name} starts at <b>${hhmm(lMin)} on ${dayLabel(lDay)}</b> (${name} time) and lasts <b>${dur(d)}</b>. When the tour ends, what time and day is it in Perth?`,
-      hint1:`First add ${dur(d)} to find the end time in ${name}. Then change it to UTC (0) by subtracting ${fmtOff(off)} and add 8 h for Perth.`,
-      work:`${hhmm(lMin)} + ${dur(d)} = ${td(end)} ${name} time<br>${td(end)} − (${fmtOff(off).slice(3)}) h = ${td(utc)} UTC (0)<br>${td(utc)} + 8 h = <b>${td(p)}</b> Perth time`};
+      hint1:`First add ${dur(d)} to find the end time in ${name}. Then find how many hours Perth (+8) is ahead of or behind ${name} (${sgn(off)}) and change the time by that many hours.`,
+      work:`${hhmm(lMin)} + ${dur(d)} = ${td(end)} ${name} time<br>Perth (+8) − ${name} (${sgn(off)}) = ${mn(8-off)}, so Perth is ${dirTxt(8-off,name)}.<br>${td(end)} ${8-off>=0?'+ '+(8-off):'− '+(off-8)} h = <b>${td(p)}</b> Perth time`};
   }
   const diff=off-8;
   return {type,kind:'diff',ans:{n:Math.abs(diff),dir:diff>0?'ahead':diff<0?'behind':'same'},
@@ -1005,9 +1006,9 @@ function renderStart(){
   app.innerHTML=`
   <span class="logo-plane">✈️</span><div class="logo" id="tLogo">RACE AROUND<br><span>THE WORLD</span></div><div class="tag">🧳 Fly · ⏰ Work out the times · 🔤 Find your secret word</div>
   <div class="card" id="tIntro">
-    <div class="row" style="justify-content:space-between;align-items:flex-start"><p style="flex:1;min-width:240px">Your group will fly around the world, starting and finishing in <b>Perth (+8)</b>. At each city you choose where to fly next, then work out your flight times using UTC (0). Every correct leg earns a letter of your group's <b>secret word</b>.</p><button class="small" id="tourBtn">👀 Show me around</button></div>
-    <div class="info small" id="tMethod"><b>The method</b> (same as the Travel Project):<br>
-      Departure time − departure offset = UTC (0) &nbsp;·&nbsp; UTC (0) + flight time = arrival in UTC (0) &nbsp;·&nbsp; UTC (0) + arrival offset = local arrival time<br>
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><p style="flex:1;min-width:240px">Your group will fly around the world, starting and finishing in <b>Perth (+8)</b>. At each city you choose where to fly next, then work out your flight times using the time difference. Every correct leg earns a letter of your group's <b>secret word</b>.</p><button class="small" id="tourBtn">👀 Show me around</button></div>
+    <div class="info small" id="tMethod"><b>The method</b>:<br>
+      Time difference = arrival offset − departure offset &nbsp;·&nbsp; Departure time ± time difference = take-off time at your destination &nbsp;·&nbsp; Take-off time + flight time = local arrival time<br>
       Below 0000? Add 24 h and go back a day. Past 2400? Take away 24 h and go forward a day.<br>
       Write every time in 24-hour time with 4 digits, e.g. <b>0915</b> or <b>2330</b>. Calculators allowed.</div>
   </div>
@@ -1070,7 +1071,7 @@ function renderStart(){
 function startTour(){
   runTour([
     ['#tLogo','Welcome to <b>Race Around the World</b>! Your group flies around the world from Perth and back, working out flight times on the way.'],
-    ['#tMethod','This is the method you\'ll use for every flight. Convert to <b>UTC (0)</b> first, add the flight time, then change to local time.'],
+    ['#tMethod','This is the method you\'ll use for every flight. Find the <b>time difference</b>, change the departure time to your destination\'s time, then add the flight time.'],
     ['#tNames','Type the first names of everyone in your group. You can have <b>1, 2, 3 or 4</b> players.'],
     ['#tClass',LINKCLS?'Your class comes from your teacher\'s link.':'Type your class, e.g. 8.1.'],
     ['#tCode','Make your own <b>game code</b>: pick an animal and a number. <b>Write it on the second page of your paper passport, with everyone\'s names!</b>'],
@@ -1200,28 +1201,35 @@ function tdInputs(base,id){
   return `<input class="time" id="${id}-t" inputmode="numeric" maxlength="4" placeholder="hhmm" aria-label="24-hour time" data-focus> <select id="${id}-d" aria-label="Day"><option value="">Choose day…</option>${o.map(d=>`<option value="${d}">${dayLabel(d)}</option>`).join('')}</select>`;
 }
 // ---- flight + challenge ----
+const sgn=o=>(o>=0?'+':'−')+Math.abs(o), mn=v=>v<0?'−'+(-v):String(v), pr=v=>v<0?'(−'+(-v)+')':String(v);
+const dirTxt=(d,ref)=>d===0?'the same time as '+ref:Math.abs(d)+' h '+(d>0?'ahead of ':'behind ')+ref;
+const diffAns=d=>({n:Math.abs(d),dir:d>0?'ahead':d<0?'behind':'same'});
 const FSTEPS=[
-  {id:'f0',t:'Step 1: Change the departure time to UTC (0).',val:L=>L.utcDep},
-  {id:'f1',t:'Step 2: Add the flight time to find the arrival time in UTC (0).',val:L=>L.utcArr},
-  {id:'f2',t:'Step 3: Add the arrival offset to find the local arrival time.',val:L=>L.arrLocal},
-  {id:'f3',t:'Step 4: What is the time in Perth when you land?',val:L=>L.perth}
+  {id:'f0',t:L=>`Step 1: How many hours is ${CITIES[L.to].n} ahead of or behind ${CITIES[L.from].n}?`,show:L=>CITIES[L.to].n+' is '+dirTxt(L.diffH,CITIES[L.from].n)},
+  {id:'f1',t:L=>`Step 2: What time is it in ${CITIES[L.to].n} when you take off?`,val:L=>L.takeoff},
+  {id:'f2',t:L=>`Step 3: Add the flight time. What is the local time when you land in ${CITIES[L.to].n}?`,val:L=>L.arrLocal},
+  {id:'f3',t:L=>'Step 4: What is the time in Perth when you land?',val:L=>L.perth}
 ];
+function diffInputs(id,ref,st4,n){
+  const sel=`<select id="${id}-dir" aria-label="Ahead or behind"${st4?' data-focus':''}><option value="">Choose…</option><option value="ahead">ahead of ${ref}</option><option value="behind">behind ${ref}</option><option value="same">same time as ${ref}</option></select>`;
+  return st4?`<input class="num" value="${n}" readonly aria-label="Hours (filled in for you)"> h ${sel}`:`<input id="${id}-n" class="num" inputmode="numeric" maxlength="2" aria-label="Hours" data-focus> h ${sel}`;
+}
 function viewFlight(k){
   const L=legOf(k), F=CITIES[L.from], T=CITIES[L.to];
   const idx=['f0','f1','f2','f3','ch'].indexOf(S.step);
   let h=`<div class="card"><h2>Leg ${k+1}: ${F.n} → ${T.n}${k===9?' (home!)':''}</h2>
   <div class="pass"><div class="hd"><span>BOARDING PASS · Leg ${k+1}</span><span>${esc(S.code)}</span></div>
    <div class="bd"><div><div class="small muted">From</div><div class="city">${cityOff(L.from)}</div></div><div class="arrow">✈</div><div><div class="small muted">To</div><div class="city">${cityOff(L.to)}</div></div></div>
-   <div class="ft"><span>Departs: <b>${td(L.depLocal)}</b> (${F.n} time)</span><span>Flight time: <b>${dur(L.fm)}</b></span><span class="muted">UTC (0)</span></div></div>`;
+   <div class="ft"><span>Departs: <b>${td(L.depLocal)}</b> (${F.n} time)</span><span>Flight time: <b>${dur(L.fm)}</b></span></div></div>`;
   FSTEPS.forEach((s,i)=>{
-    if(i<idx) h+=doneBox(s.id,s.t,td(s.val(L)));
-    else if(i===idx) h+=qBox(s.id,s.t,tdInputs(L.depDay,s.id));
-    else h+=`<div class="q locked"><div class="qt">${s.t}</div></div>`;
+    const t=s.t(L);
+    if(i<idx) h+=doneBox(s.id,t,s.show?s.show(L):td(s.val(L)));
+    else if(i===idx) h+=qBox(s.id,t,s.id==='f0'?diffInputs('f0',F.n,S.tries>=3,Math.abs(L.diffH)):tdInputs(L.depDay,s.id));
+    else h+=`<div class="q locked"><div class="qt">${t}</div></div>`;
   });
   if(S.step==='ch'){
     const ch=challenge(L), st4=S.tries>=3;
-    const diffIn=st4?`<input class="num" value="${ch.ans.n}" readonly aria-label="Hours (filled in for you)"> h <select id="ch-dir" aria-label="Ahead or behind" data-focus><option value="">Choose…</option><option value="ahead">ahead of Perth</option><option value="behind">behind Perth</option><option value="same">same time as Perth</option></select>`
-      :`<input id="ch-n" class="num" inputmode="numeric" maxlength="2" aria-label="Hours" data-focus> h <select id="ch-dir" aria-label="Ahead or behind"><option value="">Choose…</option><option value="ahead">ahead of Perth</option><option value="behind">behind Perth</option><option value="same">same time as Perth</option></select>`;
+    const diffIn=diffInputs('ch','Perth',st4,ch.ans.n);
     h+=`<div class="arrive"><div class="pc mini">${postcardSVG(L.to)}</div><div><b>Welcome to ${T.n}!</b><br>You landed at ${td(L.arrLocal)} local time.</div>${partyHTML('wave','grin','hop')}</div>
     <h3>City challenge</h3>`+qBox('ch',ch.q,ch.kind==='td'?tdInputs(ch.base,'ch'):diffIn);
   }
@@ -1293,6 +1301,7 @@ function currentQ(id){
   if(id==='dst'){const C=CITIES[toCity(k)];return {kind:'off',ans:C.jun,C}}
   const L=legOf(k);
   if(id==='ch')return Object.assign({L},challenge(L));
+  if(id==='f0')return {kind:'diff',ans:diffAns(L.diffH),L};
   const s=FSTEPS.find(x=>x.id===id);return {kind:'td',ans:s.val(L),L};
 }
 function check(id){
@@ -1317,8 +1326,8 @@ function check(id){
       const a=split(Q.ans), tOk=tm===a.min, dOk=+d.value===a.day;ok=tOk&&dOk;
       if(!ok&&tOk)note='Your time is right. Check the day.';else if(!ok&&dOk)note='Your day is right. Check the time.';}
   }else{
-    if(st4){const dr=$('#ch-dir');if(missing([dr]))return miss();ok=dr.value===Q.ans.dir}
-    else{const n=$('#ch-n'),dr=$('#ch-dir');
+    if(st4){const dr=$('#'+id+'-dir');if(missing([dr]))return miss();ok=dr.value===Q.ans.dir}
+    else{const n=$('#'+id+'-n'),dr=$('#'+id+'-dir');
       if(missing([n,dr]))return miss();
       ok=Number(n.value)===Q.ans.n&&dr.value===Q.ans.dir;
       if(Q.ans.dir==='same'&&dr.value==='same'&&Number(n.value)!==0)ok=false;}
@@ -1358,29 +1367,30 @@ function hint1(id,Q){
   if(id==='dst')return Q.C.north||Q.C.south?`Is June inside the daylight saving dates? If it is, add 1 hour to the standard offset. If not, use the standard offset.`:`This place doesn't use daylight saving, so its June offset is its standard offset.`;
   if(id==='ch')return Q.hint1;
   const L=Q.L;
-  if(id==='f0')return `UTC (0) = departure time − departure offset. ${CITIES[L.from].n} is ${fmtOff(L.offF)}. ${L.offF<0?`Subtracting a negative: − (−${-L.offF}) means + ${-L.offF} h.`:''} Below 0000? Add 24 h and go back a day.`;
-  if(id==='f1')return `Add the flight time (${dur(L.fm)}) to your UTC (0) departure time. Add the hours first, then the minutes. Past 2400? Take away 24 h and go forward a day.`;
-  if(id==='f2')return `Local time = UTC (0) arrival + arrival offset. ${CITIES[L.to].n} is ${fmtOff(L.offT)}. ${L.offT<0?`Adding a negative: + (−${-L.offT}) means − ${-L.offT} h.`:''}`;
-  if(id==='f3')return `Perth is UTC+8, so add 8 h to the UTC (0) arrival time.`;
+  if(id==='f0')return `Time difference = arrival offset − departure offset: ${CITIES[L.to].n} (${sgn(L.offT)}) − ${CITIES[L.from].n} (${sgn(L.offF)}). A positive answer means ${CITIES[L.to].n} is ahead, negative means behind, 0 means the same time.`;
+  if(id==='f1')return L.diffH===0?`${CITIES[L.to].n} is the same time as ${CITIES[L.from].n}, so the take-off time there is the departure time.`:`${CITIES[L.to].n} is ${dirTxt(L.diffH,CITIES[L.from].n)}, so ${L.diffH>0?'add '+L.diffH+' h to':'take away '+(-L.diffH)+' h from'} the departure time (${td(L.depLocal)}). Past 2400? Take away 24 h and go forward a day. Below 0000? Add 24 h and go back a day.`;
+  if(id==='f2')return `Add the flight time (${dur(L.fm)}) to your take-off time in ${CITIES[L.to].n}. Add the hours first, then the minutes. Past 2400? Take away 24 h and go forward a day.`;
+  if(id==='f3')return 8-L.offT===0?`${CITIES[L.to].n} is the same time as Perth, so Perth time is your landing time.`:`Find how many hours Perth (+8) is ahead of or behind ${CITIES[L.to].n} (${sgn(L.offT)}): 8 − ${pr(L.offT)}. Then change your landing time by that many hours.`;
 }
 function hint2(id,Q){
   if(id==='dst'){const C=Q.C;return C.jun!==C.std?`June <b>is</b> inside ${C.n}'s daylight saving dates, so add 1 h to ${fmtOff(C.std)}.`:(C.north||C.south)?`June is <b>not</b> inside ${C.n}'s daylight saving dates.`:`${C.n} uses ${fmtOff(C.std)} all year.`}
   if(id==='ch')return Q.hint1+' Work one step at a time and check the day.';
   const L=Q.L;
-  if(id==='f0')return `Work out <b>${td(L.depLocal)} ${L.offF>=0?'− '+L.offF:'+ '+(-L.offF)} h</b>. Does it go past midnight?`;
-  if(id==='f1')return `Work out <b>${td(L.utcDep)} + ${dur(L.fm)}</b>. Count how many times you pass midnight.`;
-  if(id==='f2')return `Work out <b>${td(L.utcArr)} ${L.offT>=0?'+ '+L.offT:'− '+(-L.offT)} h</b>.`;
-  if(id==='f3')return `Work out <b>${td(L.utcArr)} + 8 h</b>.`;
+  if(id==='f0')return `Work out <b>${mn(L.offT)} − ${pr(L.offF)}</b>.`;
+  if(id==='f1')return `Work out <b>${td(L.depLocal)} ${L.diffH>=0?'+ '+L.diffH:'− '+(-L.diffH)} h</b>. Does it go past midnight?`;
+  if(id==='f2')return `Work out <b>${td(L.takeoff)} + ${dur(L.fm)}</b>. Count how many times you pass midnight.`;
+  if(id==='f3'){const p=8-L.offT;return `Work out <b>${td(L.arrLocal)} ${p>=0?'+ '+p:'− '+(-p)} h</b>.`}
 }
 function work(id){
   const k=S.leg;
   if(id==='dst'){const C=CITIES[toCity(k)];return C.jun!==C.std?`Standard time ${fmtOff(C.std)}, + 1 h daylight saving = <b>${fmtOff(C.jun)}</b>`:`No daylight saving in June, so ${C.n} stays on <b>${fmtOff(C.jun)}</b>`}
   const L=legOf(k);
   if(id==='ch')return challenge(L).work;
-  if(id==='f0')return `${td(L.depLocal)} − (${L.offF>=0?'+':'−'}${Math.abs(L.offF)}) h = <b>${td(L.utcDep)}</b> UTC (0)`;
-  if(id==='f1')return `${td(L.utcDep)} UTC (0) + ${dur(L.fm)} = <b>${td(L.utcArr)}</b> UTC (0)`;
-  if(id==='f2')return `${td(L.utcArr)} UTC (0) + (${L.offT>=0?'+':'−'}${Math.abs(L.offT)}) h = <b>${td(L.arrLocal)}</b> ${CITIES[L.to].n} time`;
-  if(id==='f3')return `${td(L.utcArr)} UTC (0) + 8 h = <b>${td(L.perth)}</b> Perth time`;
+  const F=CITIES[L.from].n,T=CITIES[L.to].n,p=8-L.offT;
+  if(id==='f0')return `${T} (${sgn(L.offT)}) − ${F} (${sgn(L.offF)}) = ${mn(L.diffH)}, so ${T} is <b>${dirTxt(L.diffH,F)}</b>.`;
+  if(id==='f1')return `${td(L.depLocal)} ${F} time ${L.diffH>=0?'+ '+L.diffH:'− '+(-L.diffH)} h = <b>${td(L.takeoff)}</b> ${T} time`;
+  if(id==='f2')return `${td(L.takeoff)} + ${dur(L.fm)} = <b>${td(L.arrLocal)}</b> ${T} time`;
+  if(id==='f3')return `Perth (+8) − ${T} (${sgn(L.offT)}) = ${mn(p)}, so Perth is ${dirTxt(p,T)}.<br>${td(L.arrLocal)} ${p>=0?'+ '+p:'− '+(-p)} h = <b>${td(L.perth)}</b> Perth time`;
 }
 function checkWord(){
   const w=$('#word'), fbx=$('#q-final .fbx');
