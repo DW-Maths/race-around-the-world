@@ -291,6 +291,10 @@ body.teacher .wrap#app{display:none}
 td.bg{background:#b7e1cd}td.bo{background:#fcd9a8}td.br{background:#f4c7c3}
 td.empty{padding:24px!important;color:var(--muted);white-space:normal!important}
 #tprinthead{display:none}
+.tsaved{display:flex;flex-wrap:wrap;gap:10px}
+.tclassbtn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:.7em 1em;border:3px solid var(--navy);border-radius:12px;background:#fff;box-shadow:3px 3px 0 var(--navy);font:600 .95rem 'Nunito',sans-serif;cursor:pointer;min-width:180px}
+.tclassbtn b{font-size:1.15rem}.tclassbtn:hover{background:#fff4cc}
+.tclassbtn span{font-size:.85rem}
 @media print{
   @page{size:A4 landscape;margin:10mm}
   body{background:#fff!important}
@@ -314,24 +318,25 @@ td.empty{padding:24px!important;color:var(--muted);white-space:normal!important}
     <h2>Start a live class</h2>
     <p>Type your class and click <b>Start</b>. This tab becomes your live results window.</p>
     <div class="trow"><input id="tclass" placeholder="Year.Class (e.g. 8.1)" maxlength="12" autocomplete="off" aria-label="Class"><button id="tgo" class="gold">Start</button></div>
-    <p class="small muted" style="margin-top:10px">Results are kept only while this task is running and are removed when you press <b>Clear</b>, or automatically after 24 hours.<br>Nothing is stored online.</p>
-    <p id="texp" class="small hide" style="color:var(--red)"><b>The last class's results were removed automatically after 24 hours.</b></p>
+    <p class="small muted" style="margin-top:10px">Results stay on this laptop until you press <b>Clear</b>.<br>Nothing is stored online.</p>
+    <p id="texp" class="hide"></p>
+    <div id="tsaved"></div>
   </div>
   <div id="tlive" class="hide">
     <div class="card noprint">
-      <div class="trow" style="justify-content:space-between"><h2 style="margin:0">Class <span id="tcls"></span></h2><span id="tconn" class="conn wait">● Connecting…</span></div>
+      <div class="trow" style="justify-content:space-between"><div class="trow"><button id="tback" class="small">← All classes</button><h2 style="margin:0">Class <span id="tcls"></span></h2></div><span id="tconn" class="conn wait">● Connecting…</span></div>
       <h3 style="margin-top:.6em">Share this link with <span id="tcls2"></span></h3>
       <p class="small">Display this link or paste it into Teams, Connect or OneNote. Keep this tab open during the lesson.</p>
       <div class="trow"><input id="tlinkbox" readonly aria-label="Student link"><button id="tcopy" class="green">Copy</button></div>
       <p id="ttaken" class="small hide" style="color:var(--red)">This live class seems to be open in another tab or browser. Close the other one, or <button id="tnewroom" class="small">make a new link</button> (students would need the new link).</p>
       <p id="tlib" class="small hide" style="color:var(--red)">Loading the live connection… check this computer is online.</p>
-      <p class="small muted">Next lesson, start a new class here and share the new link. Groups carry on with their game code, names and latest stamp code.</p>
+      <p class="small muted">Next lesson, open this class again from your saved classes and share the same link. Groups choose Continue our trip and type their game code and latest stamp code.</p>
     </div>
     <div class="card">
       <div id="tprinthead"></div>
       <div class="trow noprint" style="justify-content:space-between;margin-bottom:10px"><b id="tcount">0 groups joined · 0 finished</b>
         <div class="trow"><button id="tdl" class="small">⬇ Download results</button><button id="tprint" class="small">🖨 Print</button><button id="tclear" class="small">🗑 Clear</button></div></div>
-      <div id="tconfirm" class="info noprint hide" style="margin-bottom:10px"><b>Clear all results for this class?</b> This can't be undone. Download the CSV first if you want to keep them. <button id="tyes" class="small red">Yes, clear</button> <button id="tno" class="small">Cancel</button></div>
+      <div id="tconfirm" class="info noprint hide" style="margin-bottom:10px"><b>Clear all results for Class <span id="tcls3"></span>?</b> This can't be undone. Download the CSV first if you want to keep them. <button id="tyes" class="small red">Yes, clear</button> <button id="tno" class="small">Cancel</button></div>
       <p class="small muted noprint">Click any heading to sort. Green 76–100%, orange 50–75%, red below 50%. Overall = points ÷ points possible for the legs finished so far.</p>
       <div class="tscroll"><table id="ttable"></table></div>
     </div>
@@ -956,7 +961,7 @@ let peer=null,conn=null,connOK=false,retry=0,everSent=false,retryTimer=null,last
 const pendingClaims={};
 function outbox(){const o=lsGet(OBK);return o&&typeof o==='object'?o:{}}
 function pruneCrew(){try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.indexOf('ratw-crew-')===0){const v=lsGet(k);if(!v||!v.t||Date.now()-v.t>CREWDAYS)localStorage.removeItem(k)}}}catch(e){}}
-function pruneOutbox(){pruneCrew();const o=outbox();let ch=false;for(const k in o)if(!o[k]||!o[k].t||Date.now()-o[k].t>DAY){delete o[k];ch=true}if(ch)lsSet(OBK,o);
+function pruneOutbox(){pruneCrew();const o=outbox();let ch=false;for(const k in o)if(!o[k]||!o[k].t||Date.now()-o[k].t>14*DAY){delete o[k];ch=true}if(ch)lsSet(OBK,o);
   try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&(k.indexOf('ratw-state-')===0||k.indexOf('ratw-out-')===0)){const v=lsGet(k);if(k.indexOf('ratw-state-')===0&&(!v||!v.t||Date.now()-v.t>DAY))localStorage.removeItem(k)}}}catch(e){}}
 function queue(row){const o=outbox();o[row.key]={row,t:Date.now()};lsSet(OBK,o);everSent=true;updSend();flush()}
 function flush(){if(!conn||!connOK)return;const o=outbox();for(const k in o){try{conn.send({type:'upd',row:o[k].row,t:o[k].t})}catch(e){}}}
@@ -978,8 +983,8 @@ let peerLoading=false;
 function loadPeerLib(){if(typeof Peer!=='undefined'||peerLoading)return;peerLoading=true;const s=document.createElement('script');s.src='https:'+'/'+'/cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';s.onload=s.onerror=()=>{peerLoading=false};document.head.appendChild(s)}
 setInterval(()=>{if(!IS_STUDENT)return;if(!connOK){if(peer&&connStart&&Date.now()-connStart>10000)lostConn();return}if(!Object.keys(outbox()).length)return;if(Date.now()-lastHeard>10000){retry=0;lostConn()}else flush()},4000);
 // ask the teacher's screen to reserve a game code (and pick a secret word not used in this class)
-function claim(code,names,cls,resume,wordIdx){return new Promise(res=>{let done=false;let iv=0;const fin=v=>{if(done)return;done=true;clearInterval(iv);delete pendingClaims[code];res(v)};pendingClaims[code]=fin;
-  const send=()=>{if(conn&&connOK){try{conn.send({type:'claim',code,dev:DEV,names,cls,resume:!!resume,wordIdx:resume?wordIdx:null})}catch(e){}}};
+function claim(code,names,cls,resume,wordIdx,stamp){return new Promise(res=>{let done=false;let iv=0;const fin=v=>{if(done)return;done=true;clearInterval(iv);delete pendingClaims[code];res(v)};pendingClaims[code]=fin;
+  const send=()=>{if(conn&&connOK){try{conn.send({type:'claim',code,dev:DEV,names,cls,resume:!!resume,wordIdx:resume?wordIdx:null,stamp:resume?String(stamp||'').slice(0,40):''})}catch(e){}}};
   send();iv=setInterval(send,1500);setTimeout(()=>fin({offline:true}),12000)})}
 
 let saveState='ok';
@@ -1065,7 +1070,7 @@ function renderStart(){
     const d=readStamp(c,$('#stamp').value);
     if(!d){$('#stamp').classList.add('pulse');$('#stampMsg').innerHTML='<span style="color:var(--red)">That stamp code doesn\'t match your game code. Check both carefully against your paper passport (16 characters, e.g. 7KQ4-M2XD-9ABH-3TWZ).</span>';return}
     $('#useStamp').disabled=true;$('#stampMsg').textContent='Checking with your teacher\'s screen…';
-    const g=await claim(c,names,cl,true,d.wordIdx);
+    const g=await claim(c,names,cl,true,d.wordIdx,$('#stamp').value);
     if(g&&g.taken){$('#useStamp').disabled=false;$('#stampMsg').innerHTML=`<span style="color:var(--red)">Another group in this class is already using <b>${esc(c)}</b>. Check the game code on your passport, or ask your teacher.</span>`;return}
     const legPts=Array(LEGS).fill(null);d.legPts.forEach((p,i)=>legPts[i]=p);
     const crew=lsGet(CREWK(c));const keep=crew&&crew.t&&Date.now()-crew.t<CREWDAYS&&Array.isArray(crew.names)&&crew.names.length&&Array.isArray(crew.avatars)&&crew.avatars.length===crew.names.length;
@@ -1084,7 +1089,7 @@ function startTour(){
     ['#tClass',LINKCLS?'Your class comes from your teacher\'s link.':'Type your class, e.g. 8.1.'],
     ['#tCode','Make your own <b>game code</b>: pick an animal and a number. <b>Write it on the second page of your paper passport, with everyone\'s names!</b>'],
     ['#go','Press <b>Start our trip</b> when everything is filled in. Next you\'ll have 4 minutes to make an avatar for each player.'],
-    ['#tCont','Next lesson, open your teacher\'s new link and type your <b>game code</b> and <b>latest stamp code</b> here. It works on any computer.']
+    ['#tCont','Next lesson, open the same student link and type your <b>game code</b> and <b>latest stamp code</b> here. It works on any computer.']
   ]);
 }
 
@@ -1105,7 +1110,7 @@ function renderEnded(){const n=legsDone(),st=n>=1?makeStamp(n):'';const last=n>=
   app.innerHTML=header()+`<div class="card" style="text-align:center"><h2>🛬 That's it for today!</h2>${partyHTML('cheer','grin')}
   <p><span class="sendst save"></span></p>
   <p><b>${n}</b> of 10 legs done · <b>⭐ ${totalPts()} points</b></p>
-  ${n>=1?`<p>Next lesson, open your teacher's new link, choose <b>Continue our trip</b>, and type your game code <b>${esc(S.code)}</b> and this stamp code:</p>
+  ${n>=1?`<p>Next lesson, open the same student link, choose <b>Continue our trip</b>, and type your game code <b>${esc(S.code)}</b> and this stamp code:</p>
   <div class="endstamp" id="endStamp">${st}</div>
   <p class="small"><b>This is the same code as your last stamp</b>, on your passport page for <b>${esc(last)}</b>. You've already written it, so there's nothing new to write.${mid?` You'll start Leg ${n+1} again from the beginning.`:''}</p>`
   :`<p>You haven't finished Leg 1 yet, so next lesson start a <b>new group</b> on the start page.</p>`}</div>`;
@@ -1460,7 +1465,7 @@ const COLS_T=[{k:'code',label:'Group',type:'text'},{k:'names',label:'Names',type
     {k:'status',label:'Status',type:'status'},{k:'word',label:'Secret word',type:'text'},{k:'final',label:'Final Perth time',type:'text'},{k:'time',label:'Last update',type:'time'}]);
 const STATUS_ORDER={progress:0,today:1,finished:2};
 const STATUS_TXT={progress:'in progress',today:'Ended for today',finished:'✓ finished'};
-function tSave(){if(TR)lsSet(T_ROOM(TR.room),TR)}
+function tSave(){if(TR){TR.last=Date.now();lsSet(T_ROOM(TR.room),TR)}}
 function band(p){const r=Math.round(p*100);return r>=76?'g':r>=50?'o':'r'}
 function cellVal(c,r){if(c.type==='text')return r[c.k]||'';
   if(c.type==='pct'){const v=c.get(r);return typeof v==='number'?v:null}
@@ -1498,8 +1503,9 @@ function tStore(row,t){if(!row||typeof row!=='object'||!row.key)return;const k=S
   TR.rows[k]={row:clean,t};if(!TR.claims[k])TR.claims[k]={dev:clean.dev,word:null};tSave();tRender()}
 function tClaim(d,c){const code=String(d.code||'').toUpperCase().slice(0,16);if(!/^[A-Z]+-\d{2}$/.test(code))return;const dev=String(d.dev||'').slice(0,20);
   const cl=TR.claims[code];
-  if(cl&&cl.dev&&cl.dev!==dev){try{c.send({type:'claimRes',code,taken:true})}catch(e){}return}
-  let w=d.resume&&typeof d.wordIdx==='number'?d.wordIdx:(cl&&typeof cl.word==='number'?cl.word:null);
+  const st=d.resume&&d.stamp?readStamp(code,String(d.stamp)):null;
+  if(cl&&cl.dev&&cl.dev!==dev&&!st){try{c.send({type:'claimRes',code,taken:true})}catch(e){}return}
+  let w=st?st.wordIdx:(cl&&typeof cl.word==='number'?cl.word:null);
   if(w===null){const used=new Set(Object.values(TR.claims).map(x=>x.word).filter(x=>typeof x==='number'));const free=WORDS.map((_,i)=>i).filter(i=>!used.has(i));const pool=free.length?free:WORDS.map((_,i)=>i);w=pool[Math.floor(Math.random()*pool.length)]}
   TR.claims[code]={dev,word:w};tSave();try{c.send({type:'claimRes',code,ok:true,wordIdx:w})}catch(e){}}
 function tLink(){return location.href.split('?')[0].split('#')[0]+'?room='+TR.room+'&class='+encodeURIComponent(TR.cls)}
@@ -1515,33 +1521,35 @@ function tListen(){clearTimeout(tTimer);try{if(tPeer)tPeer.destroy()}catch(e){}t
   p.on('error',e=>{if(p!==tPeer)return;const ty=e&&e.type;
     if(ty==='unavailable-id'){tTaken++;if(tTaken>=4){tConn('off');$('#ttaken').classList.remove('hide');return}tTimer=setTimeout(tListen,4000);return}
     if(ty==='peer-unavailable')return;tConn('off');tTimer=setTimeout(tListen,Math.min(30000,2000*Math.pow(2,tRetry++)))})}
-function tShowLive(){$('#tprinthead').textContent=TASKNAME+' · Class '+TR.cls+' · '+new Date().toLocaleDateString('en-AU');$('#tsetup').classList.add('hide');$('#tlive').classList.remove('hide');$('#tcls').textContent=TR.cls;$('#tcls2').textContent=TR.cls;$('#tlinkbox').value=tLink();$('#texp').classList.add('hide');tRender();tListen()}
+function tShowLive(){$('#tprinthead').textContent=TASKNAME+' · Class '+TR.cls+' · '+new Date().toLocaleDateString('en-AU');$('#tsetup').classList.add('hide');$('#tlive').classList.remove('hide');$('#tcls').textContent=TR.cls;$('#tcls2').textContent=TR.cls;$('#tcls3').textContent=TR.cls;$('#tlinkbox').value=tLink();$('#texp').classList.add('hide');tRender();tListen()}
+function tSaved(){const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.indexOf('ratw-t-room-')===0){const v=lsGet(k);if(v&&v.room&&v.cls)out.push(v)}}}catch(e){}return out.sort((a,b)=>(b.last||b.start)-(a.last||a.start))}
+function tListSaved(){const box=$('#tsaved');if(!box)return;const L=tSaved();
+  if(!L.length){box.innerHTML='';return}
+  box.innerHTML='<h3 style="margin:18px 0 8px">Your saved classes</h3><div class="tsaved">'+L.map(v=>{const n=Object.keys(v.rows||{}).length,f=Object.values(v.rows||{}).filter(x=>x&&x.row&&x.row.status==='finished').length;
+    return '<button class="tclassbtn" data-room="'+esc(v.room)+'"><b>Class '+esc(v.cls)+'</b><span>'+n+(n===1?' group':' groups')+' · '+f+' finished</span><span class="muted">Started '+new Date(v.start).toLocaleDateString('en-AU',{day:'numeric',month:'short'})+'</span></button>'}).join('')+'</div><p class="small muted">Click a class to reopen its results and student link.</p>';
+  box.querySelectorAll('.tclassbtn').forEach(b=>b.onclick=()=>tOpen(b.dataset.room))}
+function tOpen(room){const v=lsGet(T_ROOM(room));if(!v)return tListSaved();TR=v;if(!TR.claims)TR.claims={};lsSet(T_CUR,TR.room);tShowLive()}
 function tStart(){const cls=$('#tclass').value.trim().replace(/[<>"&]/g,'').slice(0,12);if(!cls){$('#tclass').classList.add('pulse');$('#tclass').focus();return}
+  const same=tSaved().find(v=>v.cls.toLowerCase()===cls.toLowerCase());if(same){tOpen(same.room);return}
   TR={room:uid(6),cls,start:Date.now(),rows:{},order:[],claims:{},sort:null};lsSet(T_CUR,TR.room);tSave();tShowLive()}
+function tBack(){clearTimeout(tTimer);try{if(tPeer)tPeer.destroy()}catch(e){}tPeer=null;TR=null;lsDel(T_CUR);$('#tlive').classList.add('hide');$('#tsetup').classList.remove('hide');$('#tconfirm').classList.add('hide');$('#tclass').value='';tListSaved()}
 function tNewRoom(){const old=TR.room;lsDel(T_ROOM(old));TR.room=uid(6);lsSet(T_CUR,TR.room);tSave();$('#tlinkbox').value=tLink();$('#ttaken').classList.add('hide');tTaken=0;tListen()}
-function tClearAll(note){clearTimeout(tTimer);try{if(tPeer)tPeer.destroy()}catch(e){}tPeer=null;
-  try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.indexOf('ratw-t-')===0)localStorage.removeItem(k)}}catch(e){}
-  TR=null;$('#tlive').classList.add('hide');$('#tsetup').classList.remove('hide');$('#tclass').value='';$('#tconfirm').classList.add('hide');$('#texp').classList.toggle('hide',!note)}
-function tExpired(){return TR&&Date.now()-TR.start>=DAY}
+function tClearClass(){if(TR)lsDel(T_ROOM(TR.room));tBack()}
 function tCSV(){const q=v=>{v=String(v==null?'':v);if(/^[=+\-@]/.test(v)&&!/^-?[\d$.,]+$/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
   const head=['Group','Names','Class'].concat(COLS_T.slice(2).map(c=>c.label));
   const lines=[head.map(q).join(',')].concat(sortedKeys().map(k=>{const r=TR.rows[k].row;return [r.code,r.names,r.cls||TR.cls].concat(COLS_T.slice(2).map(c=>c.k==='status'?(STATUS_TXT[r.status]||'').replace('✓ ',''):cellText(c,r))).map(q).join(',')}));
   const d=new Date(),dd=String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear();
   const blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=TASKNAME+' - '+TR.cls+' - '+dd+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
 function teacherInit(){document.body.classList.add('teacher');$('#teacher').classList.remove('hide');$('#app').classList.add('hide');
-  let note=false;const cur=lsGet(T_CUR);if(cur){TR=lsGet(T_ROOM(cur));if(!TR||!TR.start){TR=null;lsDel(T_CUR)}else if(tExpired()){tClearAll(true);note=true}}
+  const cur=lsGet(T_CUR);if(cur){TR=lsGet(T_ROOM(cur));if(!TR||!TR.start){TR=null;lsDel(T_CUR)}}
   if(TR&&!TR.claims)TR.claims={};
-  try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.indexOf('ratw-t-room-')===0){const v=lsGet(k);if(!v||!v.start||Date.now()-v.start>=DAY||!TR||v.room!==TR.room){localStorage.removeItem(k);if(v&&v.start&&Date.now()-v.start>=DAY)note=true}}}}catch(e){}
-  if(!TR)lsDel(T_CUR);
-  $('#texp').classList.toggle('hide',!note);
   $('#tgo').onclick=tStart;$('#tclass').oninput=()=>$('#tclass').classList.remove('pulse');$('#tclass').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();tStart()}};
   $('#tcopy').onclick=async()=>{const v=$('#tlinkbox').value;let ok=false;try{await navigator.clipboard.writeText(v);ok=true}catch(e){try{$('#tlinkbox').select();ok=document.execCommand('copy')}catch(e2){}}$('#tcopy').textContent=ok?'Copied ✓':'Copy';setTimeout(()=>$('#tcopy').textContent='Copy',2000)};
   $('#tnewroom').onclick=tNewRoom;$('#tdl').onclick=tCSV;$('#tprint').onclick=()=>window.print();
-  $('#tclear').onclick=()=>{$('#tconfirm').classList.remove('hide');$('#tno').focus()};$('#tno').onclick=()=>$('#tconfirm').classList.add('hide');$('#tyes').onclick=()=>tClearAll(false);
-  setInterval(()=>{if(tExpired())tClearAll(true)},60000);
-  if(TR)tShowLive();else $('#tclass').focus()}
+  $('#tclear').onclick=()=>{$('#tconfirm').classList.remove('hide');$('#tno').focus()};$('#tno').onclick=()=>$('#tconfirm').classList.add('hide');$('#tyes').onclick=tClearClass;$('#tback').onclick=tBack;
+  if(TR)tShowLive();else{tListSaved();$('#tclass').focus()}}
 function studentInit(){pruneOutbox();updSend();connect();
-  const st=lsGet(STK);if(st&&st.S&&st.t&&Date.now()-st.t<DAY){S=st.S;everSent=true;render();queue(rowData())}else render()}
+  const st=lsGet(STK);if(st&&st.S&&st.S.endedToday)lsDel(STK);if(st&&st.S&&!st.S.endedToday&&st.t&&Date.now()-st.t<DAY){S=st.S;everSent=true;render();queue(rowData())}else render()}
 window.addEventListener('beforeunload',e=>{if(IS_STUDENT&&S&&S.code&&!S.endedToday&&S.step!=='done'){e.preventDefault();e.returnValue=''}});
 if(IS_STUDENT)studentInit();else teacherInit();
 
