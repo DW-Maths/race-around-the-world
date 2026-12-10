@@ -308,7 +308,6 @@ td.empty{padding:24px!important;color:var(--muted);white-space:normal!important}
   #teacher .card{box-shadow:none;border:0;padding:0}
 }
 </style>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
 <div class="wrap" id="app"></div>
@@ -319,7 +318,7 @@ td.empty{padding:24px!important;color:var(--muted);white-space:normal!important}
     <h2>Start a live class</h2>
     <p>Type your class and click <b>Start</b>. This tab becomes your live results window.</p>
     <div class="trow"><input id="tclass" placeholder="Year.Class (e.g. 8.1)" maxlength="12" autocomplete="off" aria-label="Class"><button id="tgo" class="gold">Start</button></div>
-    <p class="small muted" style="margin-top:10px">Results stay on this laptop until you press <b>Clear</b>, or for 30 days after you start the class.<br>Nothing is stored online.</p>
+    <p class="small muted" style="margin-top:10px">Results stay on this laptop until you press <b>Clear</b>, or for 30 days after you start the class.<br>Results pass through Firebase and are deleted as soon as they arrive.</p>
     <p id="texp" class="hide"></p>
     <div id="tsaved"></div>
   </div>
@@ -330,8 +329,8 @@ td.empty{padding:24px!important;color:var(--muted);white-space:normal!important}
       <h3 style="margin-top:.6em">Share this link with <span id="tcls2"></span></h3>
       <p class="small">Display this link or paste it into Teams, Connect or OneNote. Keep this tab open during the lesson.</p>
       <div class="trow"><input id="tlinkbox" readonly aria-label="Student link"><button id="tcopy" class="green">Copy</button></div>
-      <p id="ttaken" class="small hide" style="color:var(--red)">This live class seems to be open in another tab or browser. Close the other one, or <button id="tnewroom" class="small">make a new link</button> (students would need the new link).</p>
-      <p id="tlib" class="small hide" style="color:var(--red)">Loading the live connection… check this computer is online.</p>
+      <p id="ttaken" class="small hide" style="color:var(--red)">This class's link belongs to another browser or laptop, so results can't come here. Open the class in the browser you started it in, or <button id="tnewroom" class="small">make a new link</button> (students would need the new link).</p>
+      <p id="tlib" class="small hide" style="color:var(--red)">Can't reach Firebase (the live results service). Check this laptop is online. Results will arrive once it reconnects.</p>
       <p class="small muted">Next lesson, open this class again from your saved classes and share the same link. Groups choose Continue our trip and type their game code and latest stamp code.</p>
     </div>
     <div class="card">
@@ -959,35 +958,37 @@ function lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
 function uid(n){const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<n;i++){let x;try{x=crypto.getRandomValues(new Uint32Array(1))[0]}catch(e){x=Math.floor(Math.random()*4294967295)}s+=a[x%a.length]}return s}
 const DEV=IS_STUDENT?(()=>{let d=lsGet('ratw-dev');if(!d){d=uid(10);lsSet('ratw-dev',d)}return d})():'';
 const OBK='ratw-out-'+ROOM,STK='ratw-state-'+ROOM;
-let peer=null,conn=null,connOK=false,retry=0,everSent=false,retryTimer=null,lastHeard=0,connStart=0;
+// Live connection: Firebase Realtime Database over plain HTTPS (works across school wireless networks).
+const FB={key:'AIzaSyB6j84RQmvP6kDgtduqy1A6cVq-6mCDUVI',db:'https://dw-maths-live-default-rtdb.asia-southeast1.firebasedatabase.app'};
+function fbUrl(p,tok){return FB.db+'/ratw/'+p+'.json'+(tok?'?auth='+encodeURIComponent(tok):'')}
+async function fbReq(method,p,body,tok){const o={method,cache:'no-store'};if(body!==undefined)o.body=JSON.stringify(body);const r=await fetch(fbUrl(p,tok),o);if(!r.ok){const e=new Error('fb '+r.status);e.status=r.status;throw e}return r.json()}
+function fbMsg(d){const p=JSON.stringify(d);return p.length<5900?{p,t:Date.now()}:null}
+let everSent=false,stBusy=false;const sentAt={};
 const pendingClaims={};
 function outbox(){const o=lsGet(OBK);return o&&typeof o==='object'?o:{}}
 function pruneCrew(){try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.indexOf('ratw-crew-')===0){const v=lsGet(k);if(!v||!v.t||Date.now()-v.t>CREWDAYS)localStorage.removeItem(k)}}}catch(e){}}
 function pruneOutbox(){pruneCrew();const o=outbox();let ch=false;for(const k in o)if(!o[k]||!o[k].t||Date.now()-o[k].t>14*DAY){delete o[k];ch=true}if(ch)lsSet(OBK,o);
   try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&(k.indexOf('ratw-state-')===0||k.indexOf('ratw-out-')===0)){const v=lsGet(k);if(k.indexOf('ratw-state-')===0&&(!v||!v.t||Date.now()-v.t>DAY))localStorage.removeItem(k)}}}catch(e){}}
-function queue(row){const o=outbox();o[row.key]={row,t:Date.now()};lsSet(OBK,o);everSent=true;updSend();flush()}
-function flush(){if(!conn||!connOK)return;const o=outbox();for(const k in o){try{conn.send({type:'upd',row:o[k].row,t:o[k].t})}catch(e){}}}
+function queue(row){const o=outbox();o[row.key]={row,t:Date.now()};lsSet(OBK,o);everSent=true;delete sentAt[row.key];updSend();setTimeout(stTick,0)}
+function stPost(d){const m=fbMsg(d);return m?fbReq('POST',ROOM+'/in',m):Promise.reject(new Error('too big'))}
+async function flush(){const o=outbox();for(const k in o){const due=!sentAt[k]||Date.now()-sentAt[k]>8000||sentAt[k]<o[k].t;if(!due)continue;sentAt[k]=Date.now();try{await stPost({type:'upd',dev:DEV,row:o[k].row,t:o[k].t})}catch(e){}}}
 function updSend(){const n=Object.keys(outbox()).length;const t=!everSent?'':n?'Waiting for your teacher\'s screen. Keep this page open…':'Sent to your teacher ✓';
   document.querySelectorAll('.sendst').forEach(el=>{el.textContent=t;el.classList.toggle('wait',!!n)})}
-function onData(d){if(!d)return;lastHeard=Date.now();
+function onData(d){if(!d)return;
   if(d.type==='claimRes'){const p=pendingClaims[d.code];if(p){delete pendingClaims[d.code];p(d)}return}
   if(d.type!=='ack')return;const o=outbox();if(o[d.key]&&o[d.key].t<=d.t){delete o[d.key];lsSet(OBK,o)}updSend()}
-function lostConn(){connOK=false;try{if(peer)peer.destroy()}catch(e){}peer=null;conn=null;updSend();
-  clearTimeout(retryTimer);retryTimer=setTimeout(connect,Math.min(30000,1500*Math.pow(2,retry++)))}
-function connect(){if(!IS_STUDENT)return;
-  if(typeof Peer==='undefined'){loadPeerLib();clearTimeout(retryTimer);retryTimer=setTimeout(connect,Math.min(30000,3000*Math.pow(2,retry++)));return}
-  connStart=Date.now();try{peer=new Peer()}catch(e){lostConn();return}
-  peer.on('open',()=>{try{conn=peer.connect(TASK+'-'+ROOM,{reliable:true})}catch(e){lostConn();return}
-    conn.on('open',()=>{connOK=true;retry=0;lastHeard=Date.now();flush();updSend()});
-    conn.on('data',onData);conn.on('close',lostConn);conn.on('error',lostConn)});
-  peer.on('error',()=>lostConn());peer.on('disconnected',()=>{if(!connOK)lostConn()})}
-let peerLoading=false;
-function loadPeerLib(){if(typeof Peer!=='undefined'||peerLoading)return;peerLoading=true;const s=document.createElement('script');s.src='https:'+'/'+'/cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';s.onload=s.onerror=()=>{peerLoading=false};document.head.appendChild(s)}
-setInterval(()=>{if(!IS_STUDENT)return;if(!connOK){if(peer&&connStart&&Date.now()-connStart>10000)lostConn();return}if(!Object.keys(outbox()).length)return;if(Date.now()-lastHeard>10000){retry=0;lostConn()}else flush()},4000);
+// check for replies from the teacher's screen (only while something is waiting)
+async function stPoll(){let got;try{got=await fbReq('GET',ROOM+'/out/'+DEV)}catch(e){return}
+  if(!got||typeof got!=='object')return;
+  for(const k of Object.keys(got)){let d=null;try{d=JSON.parse(got[k]&&got[k].p)}catch(e){}if(d)onData(d);fbReq('DELETE',ROOM+'/out/'+DEV+'/'+k).catch(()=>{})}}
+async function stTick(){if(!IS_STUDENT||stBusy)return;const waiting=Object.keys(outbox()).length||Object.keys(pendingClaims).length;if(!waiting)return;
+  stBusy=true;try{await flush();await stPoll()}finally{stBusy=false}}
+function connect(){if(!IS_STUDENT)return;stTick()}
+setInterval(stTick,2000);
 // ask the teacher's screen to reserve a game code (and pick a secret word not used in this class)
 function claim(code,names,cls,resume,wordIdx,stamp){return new Promise(res=>{let done=false;let iv=0;const fin=v=>{if(done)return;done=true;clearInterval(iv);delete pendingClaims[code];res(v)};pendingClaims[code]=fin;
-  const send=()=>{if(conn&&connOK){try{conn.send({type:'claim',code,dev:DEV,names,cls,resume:!!resume,wordIdx:resume?wordIdx:null,stamp:resume?String(stamp||'').slice(0,40):''})}catch(e){}}};
-  send();iv=setInterval(send,1500);setTimeout(()=>fin({offline:true}),12000)})}
+  const send=()=>{stPost({type:'claim',code,dev:DEV,names,cls,resume:!!resume,wordIdx:resume?wordIdx:null,stamp:resume?String(stamp||'').slice(0,40):''}).then(()=>setTimeout(stTick,700)).catch(()=>{})};
+  send();iv=setInterval(send,4000);setTimeout(()=>fin({offline:true}),15000)})}
 
 let saveState='ok';
 function summary(){
@@ -1460,7 +1461,7 @@ function runTour(steps){
 }
 // ===================== TEACHER: LIVE RESULTS WINDOW =====================
 const T_CUR='ratw-t-cur',T_ROOM=r=>'ratw-t-room-'+r;
-let TR=null,tPeer=null,tTaken=0,tRetry=0,tTimer=null;
+let TR=null,tES=null,tRetry=0,tTimer=null,tTok=null,tTokExp=0;const T_AUTH='ratw-t-auth',T_DEL='ratw-t-del';
 const COLS_T=[{k:'code',label:'Group',type:'text'},{k:'names',label:'Names',type:'text'}]
   .concat(Array.from({length:10},(_,i)=>({k:'l'+i,label:i===9?'Leg 10 (home)':'Leg '+(i+1),type:'pct',get:r=>r.legs&&r.legs[i]})))
   .concat([{k:'pts',label:'Points',type:'num'},{k:'overall',label:'Overall',type:'pct',get:r=>r.overall},{k:'progress',label:'Up to',type:'text'},
@@ -1491,7 +1492,7 @@ function tRender(){if(!TR)return;const rows=Object.values(TR.rows).map(x=>x.row)
   const body=keys.length?keys.map(k=>{const r=TR.rows[k].row;return '<tr>'+COLS_T.map((c,i)=>{const t=cellText(c,r),b=cellBand(c,r);return '<td class="'+(i===0?'namecol ':'')+(b?'b'+b:'')+(c.k==='progress'?' wrapc':'')+'">'+esc(t)+'</td>'}).join('')+'</tr>'}).join(''):'<tr><td colspan="'+COLS_T.length+'" class="empty">No groups yet. They appear here as soon as they start.</td></tr>';
   $('#ttable').innerHTML='<thead>'+head+'</thead><tbody>'+body+'</tbody>';
   $('#ttable').querySelectorAll('.sortbtn').forEach(b=>b.onclick=()=>{const k=b.dataset.k;TR.sort=TR.sort&&TR.sort.col===k?{col:k,dir:-TR.sort.dir}:{col:k,dir:1};tSave();tRender()})}
-function tConn(state){const el=$('#tconn');el.className='conn '+state;el.textContent=state==='live'?'● Live: students can join':state==='wait'?'● Connecting…':'● Not connected. Trying again…'}
+function tConn(state){const el=$('#tconn');el.className='conn '+state;el.textContent=state==='live'?'● Live: students can join':state==='wait'?'● Connecting…':'● Not connected. Trying again…';const lb=$('#tlib');if(lb)lb.classList.toggle('hide',state!=='off')}
 const n01=v=>typeof v==='number'&&isFinite(v)?Math.max(0,Math.min(1,v)):null;
 function tStore(row,t){if(!row||typeof row!=='object'||!row.key)return;const k=String(row.key).toUpperCase().slice(0,16);
   const clean={key:k,code:k,dev:String(row.dev||'').slice(0,20),names:String(row.names||'').slice(0,80),cls:String(row.cls||'').slice(0,12),
@@ -1511,23 +1512,48 @@ function tClaim(d,c){const code=String(d.code||'').toUpperCase().slice(0,16);if(
   if(w===null){const used=new Set(Object.values(TR.claims).map(x=>x.word).filter(x=>typeof x==='number'));const free=WORDS.map((_,i)=>i).filter(i=>!used.has(i));const pool=free.length?free:WORDS.map((_,i)=>i);w=pool[Math.floor(Math.random()*pool.length)]}
   TR.claims[code]={dev,word:w};tSave();try{c.send({type:'claimRes',code,ok:true,wordIdx:w})}catch(e){}}
 function tLink(){return location.href.split('?')[0].split('#')[0]+'?room='+TR.room+'&class='+encodeURIComponent(TR.cls)}
-function tListen(){clearTimeout(tTimer);try{if(tPeer)tPeer.destroy()}catch(e){}tPeer=null;tConn('wait');
-  if(typeof Peer==='undefined'){loadPeerLib();$('#tlib').classList.remove('hide');tTimer=setTimeout(tListen,Math.min(30000,3000*Math.pow(2,tRetry++)));return}
-  $('#tlib').classList.add('hide');
-  const room=TR.room;let p;try{p=new Peer(TASK+'-'+room)}catch(e){tTimer=setTimeout(tListen,3000);return}tPeer=p;
-  p.on('open',()=>{if(p!==tPeer)return;tTaken=0;tRetry=0;tConn('live');$('#ttaken').classList.add('hide')});
-  p.on('connection',c=>{c.on('data',d=>{if(!d||!TR||TR.room!==room)return;
-    if(d.type==='upd'&&d.row){tStore(d.row,Number(d.t)||Date.now());try{c.send({type:'ack',key:d.row.key,t:d.t})}catch(e){}}
-    else if(d.type==='claim')tClaim(d,c)})});
-  p.on('disconnected',()=>{if(p!==tPeer)return;tConn('off');tTimer=setTimeout(()=>{try{p.reconnect()}catch(e){tListen()}},Math.min(30000,2000*Math.pow(2,tRetry++)))});
-  p.on('error',e=>{if(p!==tPeer)return;const ty=e&&e.type;
-    if(ty==='unavailable-id'){tTaken++;if(tTaken>=4){tConn('off');$('#ttaken').classList.remove('hide');return}tTimer=setTimeout(tListen,4000);return}
-    if(ty==='peer-unavailable')return;tConn('off');tTimer=setTimeout(tListen,Math.min(30000,2000*Math.pow(2,tRetry++)))})}
+// Firebase: this laptop signs in anonymously (no account needed) so only it can read and delete its class's results.
+async function tAuth(){if(tTok&&Date.now()<tTokExp-300000)return tTok;let a=lsGet(T_AUTH);
+  if(a&&a.rt){const r=await fetch('https://securetoken.googleapis.com/v1/token?key='+FB.key,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(a.rt)});
+    if(r.ok){const j=await r.json();tTok=j.id_token;tTokExp=Date.now()+(Number(j.expires_in)||3600)*1000;if(j.refresh_token&&j.refresh_token!==a.rt){a.rt=j.refresh_token;lsSet(T_AUTH,a)}return tTok}
+    if(r.status>=500)throw new Error('auth '+r.status)}
+  const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+FB.key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({returnSecureToken:true})});
+  if(!r.ok)throw new Error('auth '+r.status);const j=await r.json();lsSet(T_AUTH,{rt:j.refreshToken,uid:j.localId});tTok=j.idToken;tTokExp=Date.now()+(Number(j.expiresIn)||3600)*1000;return tTok}
+function tStop(){clearTimeout(tTimer);if(tES){try{tES.close()}catch(e){}tES=null}}
+function tReply(room,dev,x){const m=fbMsg(x);if(!m)return;tAuth().then(tok=>fbReq('POST',room+'/out/'+dev,m,tok)).catch(()=>{})}
+const tSeen={};
+function tHandle(room,key,msg){if(!msg||!TR||TR.room!==room||tSeen[key])return;tSeen[key]=1;
+  let d=null;try{d=JSON.parse(msg.p)}catch(e){}
+  const dev=d&&typeof d.dev==='string'&&/^[A-Z2-9]{10}$/.test(d.dev)?d.dev:null;
+  if(d&&dev){const c={send:x=>tReply(room,dev,x)};
+    if(d.type==='upd'&&d.row){tStore(d.row,Number(d.t)||Date.now());c.send({type:'ack',key:d.row.key,t:d.t})}
+    else if(d.type==='claim')tClaim(d,c)}
+  tAuth().then(tok=>fbReq('DELETE',room+'/in/'+key,undefined,tok)).catch(()=>{delete tSeen[key]})}
+function tOnEv(es,room,e){if(es!==tES)return;let v;try{v=JSON.parse(e.data)}catch(x){return}if(!v)return;
+  const parts=String(v.path||'/').split('/').filter(Boolean);
+  if(!parts.length){if(v.data&&typeof v.data==='object')for(const k of Object.keys(v.data))tHandle(room,k,v.data[k])}
+  else if(parts.length===1&&e.type==='put'&&v.data&&typeof v.data==='object')tHandle(room,parts[0],v.data)}
+async function tListen(){tStop();tConn('wait');const room=TR.room;
+  try{const tok=await tAuth();if(!TR||TR.room!==room)return;const a=lsGet(T_AUTH)||{};
+    try{await fbReq('PUT',room+'/owner',a.uid,tok)}catch(e){if(e.status===401||e.status===403){tConn('off');$('#tlib').classList.add('hide');$('#ttaken').classList.remove('hide');return}throw e}
+    if(!TR||TR.room!==room)return;$('#ttaken').classList.add('hide');
+    const es=new EventSource(fbUrl(room+'/in',tok));tES=es;
+    es.addEventListener('open',()=>{if(es!==tES)return;tRetry=0;tConn('live')});
+    es.addEventListener('put',e=>tOnEv(es,room,e));es.addEventListener('patch',e=>tOnEv(es,room,e));
+    const again=d=>{if(es!==tES)return;tStop();tConn('off');tTimer=setTimeout(tListen,d)};
+    es.addEventListener('auth_revoked',()=>{tTok=null;again(500)});es.addEventListener('cancel',()=>{tTok=null;again(3000)});
+    es.onerror=()=>again(Math.min(30000,2000*Math.pow(2,tRetry++)));
+    tTimer=setTimeout(()=>{if(es===tES){tTok=null;tListen()}},Math.max(60000,tTokExp-Date.now()-360000))}
+  catch(e){if(!TR||TR.room!==room)return;tConn('off');tTimer=setTimeout(tListen,Math.min(30000,2000*Math.pow(2,tRetry++)))}}
+// remove a class's data from Firebase (Clear, new link, or 30-day removal); retried later if offline
+function tFbDel(room){if(!room)return;const L=lsGet(T_DEL)||[];if(L.indexOf(room)<0){L.push(room);lsSet(T_DEL,L)}tFbDelRun()}
+async function tFbDelRun(){const L=lsGet(T_DEL)||[];if(!L.length)return;let tok;try{tok=await tAuth()}catch(e){return}
+  for(const room of L.slice()){try{await fbReq('DELETE',room,undefined,tok);const M=(lsGet(T_DEL)||[]).filter(x=>x!==room);if(M.length)lsSet(T_DEL,M);else lsDel(T_DEL)}catch(e){if(e.status===401||e.status===403){const M=(lsGet(T_DEL)||[]).filter(x=>x!==room);if(M.length)lsSet(T_DEL,M);else lsDel(T_DEL)}}}}
 function tShowLive(){$('#tprinthead').textContent=TASKNAME+' · Class '+TR.cls+' · '+new Date().toLocaleDateString('en-AU');$('#tsetup').classList.add('hide');$('#tlive').classList.remove('hide');$('#tcls').textContent=TR.cls;$('#tcls2').textContent=TR.cls;$('#tcls3').textContent=TR.cls;$('#tlinkbox').value=tLink();const lf=$('#tleft');if(lf){lf.textContent=leftTxt(TR)+' (30 days after it was started). Download results to keep a copy.';lf.classList.toggle('soon',daysLeft(TR)<=7)}tRender();tListen()}
 const KEEP=30*DAY;
 function daysLeft(v){return Math.max(0,Math.ceil((v.start+KEEP-Date.now())/DAY))}
 function leftTxt(v){const d=daysLeft(v);return d<=1?'Removed within a day':'Removed in '+d+' days'}
-function tPrune(){const gone=[];try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.indexOf('ratw-t-room-')===0){const v=lsGet(k);if(!v||!v.start||Date.now()-v.start>=KEEP){localStorage.removeItem(k);if(v&&v.cls)gone.push(v.cls)}}}}catch(e){}return gone}
+function tPrune(){const gone=[];try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.indexOf('ratw-t-room-')===0){const v=lsGet(k);if(!v||!v.start||Date.now()-v.start>=KEEP){localStorage.removeItem(k);tFbDel(k.slice(12));if(v&&v.cls)gone.push(v.cls)}}}}catch(e){}return gone}
 function tGoneNote(gone){const n=$('#texp');if(!n)return;if(!gone.length){n.className='hide';n.textContent='';return}n.className='small';n.style.color='var(--red)';n.innerHTML='<b>'+gone.map(c=>'Class '+esc(c)).join(', ')+(gone.length>1?"'s results were":"'s results were")+' removed after 30 days.</b>'}
 function tSaved(){const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.indexOf('ratw-t-room-')===0){const v=lsGet(k);if(v&&v.room&&v.cls)out.push(v)}}}catch(e){}return out.sort((a,b)=>(b.last||b.start)-(a.last||a.start))}
 function tListSaved(){const box=$('#tsaved');if(!box)return;const L=tSaved();
@@ -1539,15 +1565,15 @@ function tOpen(room){const v=lsGet(T_ROOM(room));if(!v)return tListSaved();TR=v;
 function tStart(){const cls=$('#tclass').value.trim().replace(/[<>"&]/g,'').slice(0,12);if(!cls){$('#tclass').classList.add('pulse');$('#tclass').focus();return}
   const same=tSaved().find(v=>v.cls.toLowerCase()===cls.toLowerCase());if(same){tOpen(same.room);return}
   TR={room:uid(6),cls,start:Date.now(),rows:{},order:[],claims:{},sort:null};lsSet(T_CUR,TR.room);tSave();tShowLive()}
-function tBack(){clearTimeout(tTimer);try{if(tPeer)tPeer.destroy()}catch(e){}tPeer=null;TR=null;lsDel(T_CUR);$('#tlive').classList.add('hide');$('#tsetup').classList.remove('hide');$('#tconfirm').classList.add('hide');$('#tclass').value='';tListSaved()}
-function tNewRoom(){const old=TR.room;lsDel(T_ROOM(old));TR.room=uid(6);lsSet(T_CUR,TR.room);tSave();$('#tlinkbox').value=tLink();$('#ttaken').classList.add('hide');tTaken=0;tListen()}
-function tClearClass(){if(TR)lsDel(T_ROOM(TR.room));tBack()}
+function tBack(){tStop();TR=null;lsDel(T_CUR);$('#tlive').classList.add('hide');$('#tsetup').classList.remove('hide');$('#tconfirm').classList.add('hide');$('#tclass').value='';tListSaved()}
+function tNewRoom(){const old=TR.room;lsDel(T_ROOM(old));tFbDel(old);TR.room=uid(6);lsSet(T_CUR,TR.room);tSave();$('#tlinkbox').value=tLink();$('#ttaken').classList.add('hide');tListen()}
+function tClearClass(){if(TR){lsDel(T_ROOM(TR.room));tFbDel(TR.room)}tBack()}
 function tCSV(){const q=v=>{v=String(v==null?'':v);if(/^[=+\-@]/.test(v)&&!/^-?[\d$.,]+$/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
   const head=['Group','Names','Class'].concat(COLS_T.slice(2).map(c=>c.label));
   const lines=[head.map(q).join(',')].concat(sortedKeys().map(k=>{const r=TR.rows[k].row;return [r.code,r.names,r.cls||TR.cls].concat(COLS_T.slice(2).map(c=>c.k==='status'?(STATUS_TXT[r.status]||'').replace('✓ ',''):cellText(c,r))).map(q).join(',')}));
   const d=new Date(),dd=String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear();
   const blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=TASKNAME+' - '+TR.cls+' - '+dd+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
-function teacherInit(){document.body.classList.add('teacher');$('#teacher').classList.remove('hide');$('#app').classList.add('hide');
+function teacherInit(){setTimeout(tFbDelRun,1500);document.body.classList.add('teacher');$('#teacher').classList.remove('hide');$('#app').classList.add('hide');
   const gone=tPrune();tGoneNote(gone);
   const cur=lsGet(T_CUR);if(cur){TR=lsGet(T_ROOM(cur));if(!TR||!TR.start){TR=null;lsDel(T_CUR)}}
   if(TR&&!TR.claims)TR.claims={};
