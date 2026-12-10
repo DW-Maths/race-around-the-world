@@ -318,7 +318,7 @@ td.empty{padding:24px!important;color:var(--muted);white-space:normal!important}
     <h2>Start a live class</h2>
     <p>Type your class and click <b>Start</b>. This tab becomes your live results window.</p>
     <div class="trow"><input id="tclass" placeholder="Year.Class (e.g. 8.1)" maxlength="12" autocomplete="off" aria-label="Class"><button id="tgo" class="gold">Start</button></div>
-    <p class="small muted" style="margin-top:10px">Results stay on this laptop until you press <b>Clear</b>, or for 30 days after you start the class.<br>Results pass through Firebase and are deleted as soon as they arrive.</p>
+    <p class="small muted" style="margin-top:10px">Results stay on this laptop until you press <b>Clear</b>, or for 14 days after you start the class.<br>Results pass through Firebase and are deleted as soon as they arrive.</p>
     <p id="texp" class="hide"></p>
     <div id="tsaved"></div>
   </div>
@@ -1003,7 +1003,7 @@ function rowData(){const s=summary(),pts=totalPts(),possible=S.legPts.reduce((a,
   return {key:S.code,code:S.code,dev:DEV,names:S.names.join(', '),cls:S.cls,legs:s.legs,pts,overall:possible?pts/possible:null,
     progress:S.endedToday?'Stopped for today ('+legsDone()+' of 10 legs done)':s.progress,status:done?'finished':S.endedToday?'today':'progress',
     word:done?wordOf():null,final:done?s.finalAnswer:null,prog:progressNo(S),joined:S.joined||Date.now()}}
-const CREWDAYS=30*DAY, CREWK=code=>'ratw-crew-'+String(code).toUpperCase();
+const CREWDAYS=14*DAY, CREWK=code=>'ratw-crew-'+String(code).toUpperCase();
 function saveCrew(){if(S&&S.code&&S.names&&S.names.length&&S.avatars&&S.avatars.length===S.names.length)lsSet(CREWK(S.code),{names:S.names,avatars:S.avatars,t:Date.now()})}
 function save(){if(!IS_STUDENT||!S||!S.code)return;lsSet(STK,{S,t:Date.now()});saveCrew();queue(rowData())}
 function setSave(){updSend()}
@@ -1545,21 +1545,21 @@ async function tListen(){tStop();tConn('wait');const room=TR.room;
     es.onerror=()=>again(Math.min(30000,2000*Math.pow(2,tRetry++)));
     tTimer=setTimeout(()=>{if(es===tES){tTok=null;tListen()}},Math.max(60000,tTokExp-Date.now()-360000))}
   catch(e){if(!TR||TR.room!==room)return;tConn('off');tTimer=setTimeout(tListen,Math.min(30000,2000*Math.pow(2,tRetry++)))}}
-// remove a class's data from Firebase (Clear, new link, or 30-day removal); retried later if offline
+// remove a class's data from Firebase (Clear, new link, or 14-day removal); retried later if offline
 function tFbDel(room){if(!room)return;const L=lsGet(T_DEL)||[];if(L.indexOf(room)<0){L.push(room);lsSet(T_DEL,L)}tFbDelRun()}
 async function tFbDelRun(){const L=lsGet(T_DEL)||[];if(!L.length)return;let tok;try{tok=await tAuth()}catch(e){return}
   for(const room of L.slice()){try{await fbReq('DELETE',room,undefined,tok);const M=(lsGet(T_DEL)||[]).filter(x=>x!==room);if(M.length)lsSet(T_DEL,M);else lsDel(T_DEL)}catch(e){if(e.status===401||e.status===403){const M=(lsGet(T_DEL)||[]).filter(x=>x!==room);if(M.length)lsSet(T_DEL,M);else lsDel(T_DEL)}}}}
-function tShowLive(){$('#tprinthead').textContent=TASKNAME+' · Class '+TR.cls+' · '+new Date().toLocaleDateString('en-AU');$('#tsetup').classList.add('hide');$('#tlive').classList.remove('hide');$('#tcls').textContent=TR.cls;$('#tcls2').textContent=TR.cls;$('#tcls3').textContent=TR.cls;$('#tlinkbox').value=tLink();const lf=$('#tleft');if(lf){lf.textContent=leftTxt(TR)+' (30 days after it was started). Download results to keep a copy.';lf.classList.toggle('soon',daysLeft(TR)<=7)}tRender();tListen()}
-const KEEP=30*DAY;
+function tShowLive(){$('#tprinthead').textContent=TASKNAME+' · Class '+TR.cls+' · '+new Date().toLocaleDateString('en-AU');$('#tsetup').classList.add('hide');$('#tlive').classList.remove('hide');$('#tcls').textContent=TR.cls;$('#tcls2').textContent=TR.cls;$('#tcls3').textContent=TR.cls;$('#tlinkbox').value=tLink();const lf=$('#tleft');if(lf){lf.textContent=leftTxt(TR)+' (14 days after it was started). Download results to keep a copy.';lf.classList.toggle('soon',daysLeft(TR)<=3)}tRender();tListen()}
+const KEEP=14*DAY;
 function daysLeft(v){return Math.max(0,Math.ceil((v.start+KEEP-Date.now())/DAY))}
 function leftTxt(v){const d=daysLeft(v);return d<=1?'Removed within a day':'Removed in '+d+' days'}
 function tPrune(){const gone=[];try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.indexOf('ratw-t-room-')===0){const v=lsGet(k);if(!v||!v.start||Date.now()-v.start>=KEEP){localStorage.removeItem(k);tFbDel(k.slice(12));if(v&&v.cls)gone.push(v.cls)}}}}catch(e){}return gone}
-function tGoneNote(gone){const n=$('#texp');if(!n)return;if(!gone.length){n.className='hide';n.textContent='';return}n.className='small';n.style.color='var(--red)';n.innerHTML='<b>'+gone.map(c=>'Class '+esc(c)).join(', ')+(gone.length>1?"'s results were":"'s results were")+' removed after 30 days.</b>'}
+function tGoneNote(gone){const n=$('#texp');if(!n)return;if(!gone.length){n.className='hide';n.textContent='';return}n.className='small';n.style.color='var(--red)';n.innerHTML='<b>'+gone.map(c=>'Class '+esc(c)).join(', ')+(gone.length>1?"'s results were":"'s results were")+' removed after 14 days.</b>'}
 function tSaved(){const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.indexOf('ratw-t-room-')===0){const v=lsGet(k);if(v&&v.room&&v.cls)out.push(v)}}}catch(e){}return out.sort((a,b)=>(b.last||b.start)-(a.last||a.start))}
 function tListSaved(){const box=$('#tsaved');if(!box)return;const L=tSaved();
   if(!L.length){box.innerHTML='';return}
   box.innerHTML='<h3 style="margin:18px 0 8px">Your saved classes</h3><div class="tsaved">'+L.map(v=>{const n=Object.keys(v.rows||{}).length,f=Object.values(v.rows||{}).filter(x=>x&&x.row&&x.row.status==='finished').length;
-    return '<button class="tclassbtn" data-room="'+esc(v.room)+'"><b>Class '+esc(v.cls)+'</b><span>'+n+(n===1?' group':' groups')+' · '+f+' finished</span><span class="muted">Started '+new Date(v.start).toLocaleDateString('en-AU',{day:'numeric',month:'short'})+'</span><span class="tleft'+(daysLeft(v)<=7?' soon':'')+'">'+leftTxt(v)+'</span></button>'}).join('')+'</div><p class="small muted">Click a class to reopen its results and student link.</p>';
+    return '<button class="tclassbtn" data-room="'+esc(v.room)+'"><b>Class '+esc(v.cls)+'</b><span>'+n+(n===1?' group':' groups')+' · '+f+' finished</span><span class="muted">Started '+new Date(v.start).toLocaleDateString('en-AU',{day:'numeric',month:'short'})+'</span><span class="tleft'+(daysLeft(v)<=3?' soon':'')+'">'+leftTxt(v)+'</span></button>'}).join('')+'</div><p class="small muted">Click a class to reopen its results and student link.</p>';
   box.querySelectorAll('.tclassbtn').forEach(b=>b.onclick=()=>tOpen(b.dataset.room))}
 function tOpen(room){const v=lsGet(T_ROOM(room));if(!v)return tListSaved();TR=v;if(!TR.claims)TR.claims={};lsSet(T_CUR,TR.room);tShowLive()}
 function tStart(){const cls=$('#tclass').value.trim().replace(/[<>"&]/g,'').slice(0,12);if(!cls){$('#tclass').classList.add('pulse');$('#tclass').focus();return}
